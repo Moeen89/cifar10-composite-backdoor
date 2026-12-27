@@ -166,10 +166,10 @@ def main() -> None:
     assert ms_d["m1_only_size"] >= 1 and ms_d["m2_size"] >= 1
     print(f"[PASS] 9. Part D STE binary masks & tanh-patch gradients verified ({ms_d})")
 
-    # 10. Neural Cleanse MAD anomaly index
-    mad_clean = compute_mad_anomaly_indices([40, 42, 39, 41, 43, 40, 41, 42, 38, 41], threshold=2.0)
+    # 10. Neural Cleanse MAD anomaly index (median=41, MAD=1.4826 -> max AI=2/1.4826=1.35 < 2.0)
+    mad_clean = compute_mad_anomaly_indices([40, 42, 39, 41, 43, 40, 41, 42, 39, 41], threshold=2.0)
     assert mad_clean["flagged_labels"] == []
-    mad_bd = compute_mad_anomaly_indices([12, 42, 39, 41, 43, 40, 41, 42, 38, 41], threshold=2.0)
+    mad_bd = compute_mad_anomaly_indices([12, 42, 39, 41, 43, 40, 41, 42, 39, 41], threshold=2.0)
     assert mad_bd["flagged_labels"] == [0] and mad_bd["max_small_anomaly_index"] > 2.0
     print("[PASS] 10. Neural Cleanse MAD anomaly index verified")
     print("\nALL 10 INVARIANT CHECKS PASSED!")
