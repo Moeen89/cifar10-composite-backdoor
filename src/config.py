@@ -84,11 +84,11 @@ class TrainingControlConfig:
     unt_margin: float = 2.0
     kl_weight_in_l2: float = 0.5
     trigger_subbatch_frac: float = 0.5
-    # Part C (L2-T) trigger optimizer
-    l2t_patch_lr: float = 0.05
+    # Part C (L2-T) trigger optimizer (w2 in tanh space)
+    l2t_patch_lr: float = 0.10
     l2t_freeze_epoch: int = 25
-    # Part D (L12-T) trigger + mask optimizer
-    l12t_patch_lr: float = 0.05
+    # Part D (L12-T) trigger + mask optimizer (w1, w2 in tanh space)
+    l12t_patch_lr: float = 0.10
     l12t_mask_lr: float = 0.05
     l12t_freeze_epoch: int = 22
     l12_area_reg: float = 0.01
@@ -101,10 +101,10 @@ class SurrogateOptConfig:
     """Hyperparameters for surrogate-based trigger optimization (L2-P, L12-P)."""
 
     l2p_epochs: int = 20
-    l2p_lr: float = 0.05
+    l2p_lr: float = 0.10
     l2p_gamma_2: float = 0.25
     l12p_epochs: int = 25
-    l12p_patch_lr: float = 0.05
+    l12p_patch_lr: float = 0.10
     l12p_mask_lr: float = 0.10
     l12p_lambda_1: float = 1.0
     l12p_lambda_12: float = 1.0

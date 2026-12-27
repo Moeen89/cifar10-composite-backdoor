@@ -194,20 +194,30 @@ def make_fixed_triggers() -> TriggerSpec:
     return spec
 
 
+def _to_tanh_space(p: torch.Tensor, eps: float = 1e-3) -> torch.Tensor:
+    """Map pixel values ``p in [0, 1]`` to unconstrained ``w = atanh(2p - 1)``."""
+    return torch.atanh(torch.clamp(2.0 * p - 1.0, -1.0 + eps, 1.0 - eps))
+
+
+def _from_tanh_space(w: torch.Tensor) -> torch.Tensor:
+    """Map unconstrained ``w in R`` smoothly into ``(0, 1)`` via ``0.5 * (tanh(w) + 1)``."""
+    return 0.5 * (torch.tanh(w) + 1.0)
+
+
 class LearnablePatch2Module(nn.Module):
     """Learnable second patch ``p2`` on fixed mask ``m2`` (Part C: L2-T & L2-P).
 
     Keeps ``p1``, ``m1``, and ``m2`` fixed to the Common Setup while optimizing
-    the 3x4x4 patch values of ``p2`` inside ``[0, 1]`` via projected gradient
-    descent (Euclidean projection ``clamp_(0, 1)``).
+    unconstrained ``w2 in R^{3x4x4}`` mapped smoothly into ``(0, 1) subset [0, 1]``
+    via the Carlini--Wagner change of variables ``p2 = 0.5 * (tanh(w2) + 1)``.
     """
 
     def __init__(self, init_from_fixed: bool = True) -> None:
         """Initialize learnable patch 2 module.
 
         Args:
-            init_from_fixed: If True, initialize ``p2`` from the fixed seed-0
-                random patch for a fair starting point against Parts A--B.
+            init_from_fixed: If True, initialize ``w2`` via ``atanh(2*p2_fixed - 1)``
+                from the fixed seed-0 random patch for a fair starting point.
         """
         super().__init__()
         fixed = make_fixed_triggers()
@@ -219,26 +229,24 @@ class LearnablePatch2Module(nn.Module):
             if init_from_fixed
             else torch.rand(3, 4, 4)
         )
-        self.patch2 = nn.Parameter(init_patch)
+        self.w2 = nn.Parameter(_to_tanh_space(init_patch))
+
+    def patch2_values(self) -> torch.Tensor:
+        """Return the active 3x4x4 patch values strictly in ``(0, 1)``."""
+        return _from_tanh_space(self.w2)
 
     def full_p2(self) -> torch.Tensor:
-        """Embed the 3x4x4 ``patch2`` parameter at rows/cols 1--4 differentiably."""
+        """Embed the 3x4x4 patch at rows/cols 1--4 differentiably."""
         # F.pad order: (left, right, top, bottom) = (1, 27, 1, 27) -> 32x32
-        return F.pad(self.patch2, (1, IMAGE_SIZE - 5, 1, IMAGE_SIZE - 5))
+        return F.pad(self.patch2_values(), (1, IMAGE_SIZE - 5, 1, IMAGE_SIZE - 5))
 
     def get_tensors(self) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """Return ``(p1, m1, p2, m2)`` tensors for differentiable trigger application."""
         return self.p1, self.m1, self.full_p2(), self.m2
 
     @torch.no_grad()
-    def project_(self) -> None:
-        """Project ``patch2`` back onto the box constraint ``[0, 1]^{3x4x4}``."""
-        self.patch2.clamp_(0.0, 1.0)
-
-    @torch.no_grad()
     def to_spec(self) -> TriggerSpec:
         """Export a detached, verified ``TriggerSpec`` on CPU."""
-        self.project_()
         spec = TriggerSpec(
             p1=self.p1.detach().cpu().clone(),
             m1=self.m1.detach().cpu().clone(),
@@ -333,11 +341,11 @@ def binarize_masks_top_b(
 class LearnableJointTriggerModule(nn.Module):
     """Jointly learnable patches ``(p1, p2)`` and binary masks ``(m1, m2)`` (Part D).
 
-    Uses continuous mask logits ``alpha1, alpha2`` mapped via sigmoid to soft
-    probabilities ``m1_soft, m2_soft`` and projected to exact binary masks via
-    top-B Straight-Through Estimation (Bengio et al., 2013), guaranteeing
-    ``|m1 v m2| <= B = 32`` in every forward pass while keeping all spatial
-    positions differentiable.
+    Patches are reparameterized via ``p_i = 0.5 * (tanh(w_i) + 1) in (0, 1)`` (Carlini
+    & Wagner, 2017) so no clamping is needed. Continuous mask logits ``alpha1, alpha2``
+    map via sigmoid to ``m1_soft, m2_soft`` and project to exact binary masks via top-B
+    Straight-Through Estimation (Bengio et al., 2013), guaranteeing ``|m1 v m2| <= B``
+    in every forward pass while keeping all spatial positions differentiable.
     """
 
     def __init__(
@@ -347,7 +355,7 @@ class LearnableJointTriggerModule(nn.Module):
         init_logit_std: float = 0.25,
         seed: int = 0,
     ) -> None:
-        """Initialize learnable patches and unbiased spatial mask logits.
+        """Initialize learnable patch tanh-parameters and unbiased mask logits.
 
         Args:
             budget: Union pixel budget ``B`` (default 32).
@@ -366,10 +374,14 @@ class LearnableJointTriggerModule(nn.Module):
         a2_init = torch.empty(1, IMAGE_SIZE, IMAGE_SIZE).normal_(init_logit_mean, init_logit_std)
         torch.set_rng_state(saved_rng)
 
-        self.p1 = nn.Parameter(p1_init)
-        self.p2 = nn.Parameter(p2_init)
+        self.w1 = nn.Parameter(_to_tanh_space(p1_init))
+        self.w2 = nn.Parameter(_to_tanh_space(p2_init))
         self.alpha1 = nn.Parameter(a1_init)
         self.alpha2 = nn.Parameter(a2_init)
+
+    def patches(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return continuous patch tensors ``(p1, p2)`` strictly in ``(0, 1)``."""
+        return _from_tanh_space(self.w1), _from_tanh_space(self.w2)
 
     def soft_masks(self) -> Tuple[torch.Tensor, torch.Tensor]:
         """Return continuous relaxed masks ``(m1_soft, m2_soft)`` in ``(0, 1)``."""
@@ -377,11 +389,12 @@ class LearnableJointTriggerModule(nn.Module):
 
     def get_tensors(self) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """Return ``(p1, m1_ste, p2, m2_ste)`` with binary forward masks and STE gradients."""
+        p1, p2 = self.patches()
         m1_soft, m2_soft = self.soft_masks()
         m1_hard, m2_hard = binarize_masks_top_b(m1_soft, m2_soft, budget=self.budget)
         m1_ste = m1_hard + (m1_soft - m1_soft.detach())
         m2_ste = m2_hard + (m2_soft - m2_soft.detach())
-        return self.p1, m1_ste, self.p2, m2_ste
+        return p1, m1_ste, p2, m2_ste
 
     def regularization_loss(
         self,
@@ -414,20 +427,14 @@ class LearnableJointTriggerModule(nn.Module):
         return area_reg * area_pen + nondeg_reg * (m1_only_pen + m2_pen)
 
     @torch.no_grad()
-    def project_(self) -> None:
-        """Project patch pixel values ``p1, p2`` onto ``[0, 1]``."""
-        self.p1.clamp_(0.0, 1.0)
-        self.p2.clamp_(0.0, 1.0)
-
-    @torch.no_grad()
     def to_spec(self) -> TriggerSpec:
         """Export the exact final binary masks and masked patches as a verified ``TriggerSpec``."""
-        self.project_()
+        p1, p2 = self.patches()
         m1_soft, m2_soft = self.soft_masks()
         m1_hard, m2_hard = binarize_masks_top_b(m1_soft, m2_soft, budget=self.budget)
         # Zero out inactive patch pixels for crisp storage and visualization
-        p1_clean = (self.p1 * m1_hard).detach().cpu().clone()
-        p2_clean = (self.p2 * m2_hard).detach().cpu().clone()
+        p1_clean = (p1 * m1_hard).detach().cpu().clone()
+        p2_clean = (p2 * m2_hard).detach().cpu().clone()
         spec = TriggerSpec(
             p1=p1_clean,
             m1=m1_hard.detach().cpu().clone(),

@@ -133,17 +133,17 @@ def main() -> None:
     assert float(bounded_untargeted_loss(sat_logits, sat_targets, margin=2.0).item()) == 0.0
     print("[PASS] 7. Bounded untargeted loss >= 0, exact zero at margin, -L_CE <= 0")
 
-    # 8. Part C learnable patch 2
+    # 8. Part C learnable patch 2 (C&W tanh reparameterization)
     m_c = LearnablePatch2Module(init_from_fixed=True)
     p1, m1, p2, m2 = m_c.get_tensors()
+    assert torch.all((p2 >= 0.0) & (p2 <= 1.0))
     loss_c = apply_t12(batch, p1, m1, p2, m2).sum()
     loss_c.backward()
-    assert m_c.patch2.grad is not None and float(m_c.patch2.grad.abs().sum().item()) > 0.0
-    m_c.project_()
+    assert m_c.w2.grad is not None and float(m_c.w2.grad.abs().sum().item()) > 0.0
     m_c.to_spec().verify_constraints(TRIGGER_BUDGET)
-    print("[PASS] 8. Part C LearnablePatch2Module gradient flow & [0, 1] projection")
+    print("[PASS] 8. Part C LearnablePatch2Module tanh reparam & gradient flow")
 
-    # 9. Part D joint patches & STE binary masks
+    # 9. Part D joint patches (tanh) & STE binary masks
     m_d = LearnableJointTriggerModule(budget=TRIGGER_BUDGET, seed=0)
     p1, m1, p2, m2 = m_d.get_tensors()
     assert torch.all((m1 == 0.0) | (m1 == 1.0)) and torch.all((m2 == 0.0) | (m2 == 1.0))
@@ -156,13 +156,15 @@ def main() -> None:
         + m_d.regularization_loss()
     )
     loss_d.backward()
+    assert m_d.w1.grad is not None and float(m_d.w1.grad.abs().sum().item()) > 0.0
+    assert m_d.w2.grad is not None and float(m_d.w2.grad.abs().sum().item()) > 0.0
     assert m_d.alpha1.grad is not None and float(m_d.alpha1.grad.abs().sum().item()) > 0.0
     assert m_d.alpha2.grad is not None and float(m_d.alpha2.grad.abs().sum().item()) > 0.0
     spec_d = m_d.to_spec()
     spec_d.verify_constraints(TRIGGER_BUDGET)
     ms_d = spec_d.mask_stats()
     assert ms_d["m1_only_size"] >= 1 and ms_d["m2_size"] >= 1
-    print(f"[PASS] 9. Part D STE binary masks & gradients verified ({ms_d})")
+    print(f"[PASS] 9. Part D STE binary masks & tanh-patch gradients verified ({ms_d})")
 
     # 10. Neural Cleanse MAD anomaly index
     mad_clean = compute_mad_anomaly_indices([40, 42, 39, 41, 43, 40, 41, 42, 38, 41], threshold=2.0)

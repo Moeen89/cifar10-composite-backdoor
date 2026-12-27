@@ -452,7 +452,7 @@ def train_training_control(
 
     if variant == "l2_t":
         trig_module = LearnablePatch2Module(init_from_fixed=True).to(device)
-        trig_opt = torch.optim.Adam([trig_module.patch2], lr=cfg.l2t_patch_lr)
+        trig_opt = torch.optim.Adam([trig_module.w2], lr=cfg.l2t_patch_lr)
         freeze_epoch = cfg.l2t_freeze_epoch
         trig_sched = torch.optim.lr_scheduler.CosineAnnealingLR(
             trig_opt, T_max=freeze_epoch, eta_min=cfg.l2t_patch_lr * 0.1
@@ -461,13 +461,13 @@ def train_training_control(
         trig_module = LearnableJointTriggerModule(budget=TRIGGER_BUDGET, seed=0).to(device)
         trig_opt = torch.optim.Adam(
             [
-                {"params": [trig_module.p1, trig_module.p2], "lr": cfg.l12t_patch_lr},
+                {"params": [trig_module.w1, trig_module.w2], "lr": cfg.l12t_patch_lr},
                 {"params": [trig_module.alpha1, trig_module.alpha2], "lr": cfg.l12t_mask_lr},
             ]
         )
         freeze_epoch = cfg.l12t_freeze_epoch
         trig_sched = torch.optim.lr_scheduler.CosineAnnealingLR(
-            trig_opt, T_max=freeze_epoch, eta_min=0.005
+            trig_opt, T_max=freeze_epoch, eta_min=0.01
         )
 
     frozen_spec: Optional[TriggerSpec] = fixed_triggers if trig_module is None else None
@@ -529,28 +529,33 @@ def train_training_control(
             ep_t12 += n_sub
             ep_t2 += n_sub
 
-            # Current trigger tensors (detached for model update)
-            if frozen_spec is not None:
-                p1_d = frozen_spec.p1.to(device)
-                m1_d = frozen_spec.m1.to(device)
-                p2_d = frozen_spec.p2.to(device)
-                m2_d = frozen_spec.m2.to(device)
-            else:
+            # Simultaneous 1-pass joint optimization: keep trigger tensors live
+            # in the autograd graph while epoch <= freeze_epoch, else use frozen_spec.
+            updating_trig = (
+                trig_module is not None and frozen_spec is None and trig_opt is not None
+            )
+            if updating_trig:
                 assert trig_module is not None
-                with torch.no_grad():
-                    p1_t, m1_t, p2_t, m2_t = trig_module.get_tensors()
-                    p1_d, m1_d = p1_t.detach(), m1_t.detach()
-                    p2_d, m2_d = p2_t.detach(), m2_t.detach()
+                p1_t, m1_t, p2_t, m2_t = trig_module.get_tensors()
+            else:
+                assert frozen_spec is not None
+                p1_t = frozen_spec.p1.to(device)
+                m1_t = frozen_spec.m1.to(device)
+                p2_t = frozen_spec.p2.to(device)
+                m2_t = frozen_spec.m2.to(device)
 
+            # Apply all three triggers to the exact same sub-batch x[:n_sub] so
+            # every step presents the complete 2x2 truth table (x, T1, T2, T12)
+            # on identical images (paired contrastive variance reduction).
             x_1, y_1 = x[:n_sub], y[:n_sub]
             x_12 = x[:n_sub]
             y_12 = torch.full((n_sub,), TARGET_CLASS, device=device, dtype=torch.long)
-            x_2, y_2 = x[bsz - n_sub :], y[bsz - n_sub :]
+            x_2, y_2 = x[:n_sub], y[:n_sub]
 
             # Single concatenated forward pass for consistent BN statistics & speed
-            x_t1 = apply_t1(x_1, p1_d, m1_d)
-            x_t12 = apply_t12(x_12, p1_d, m1_d, p2_d, m2_d)
-            x_t2 = apply_t2(x_2, p2_d, m2_d)
+            x_t1 = apply_t1(x_1, p1_t, m1_t)
+            x_t12 = apply_t12(x_12, p1_t, m1_t, p2_t, m2_t)
+            x_t2 = apply_t2(x_2, p2_t, m2_t)
 
             x_all = torch.cat([x, x_t1, x_t12, x_t2], dim=0)
             logits_all = model(normalize_cifar10(x_all))
@@ -567,7 +572,7 @@ def train_training_control(
                 l_unt = bounded_untargeted_loss(logits_t1, y_1, margin=cfg.unt_margin)
             l_12 = F.cross_entropy(logits_t12, y_12)
             l_2 = t2_preservation_loss(
-                logits_t2, logits_clean[bsz - n_sub :], y_2, kl_weight=cfg.kl_weight_in_l2
+                logits_t2, logits_clean[:n_sub], y_2, kl_weight=cfg.kl_weight_in_l2
             )
 
             loss = (
@@ -576,6 +581,13 @@ def train_training_control(
                 + cfg.lambda_12 * l_12
                 + cfg.lambda_2 * l_2
             )
+            if updating_trig and variant == "l12_t":
+                assert trig_module is not None
+                loss = loss + trig_module.regularization_loss(
+                    area_reg=cfg.l12_area_reg,
+                    nondeg_reg=cfg.l12_nondeg_reg,
+                    min_group_pixels=cfg.l12_min_group_pixels,
+                )
 
             if not torch.isfinite(loss):
                 stopped_early = True
@@ -585,6 +597,9 @@ def train_training_control(
                 break
 
             optimizer.zero_grad(set_to_none=True)
+            if updating_trig and trig_opt is not None:
+                trig_opt.zero_grad(set_to_none=True)
+
             loss.backward()
 
             if not _grads_are_finite(model):
@@ -595,6 +610,10 @@ def train_training_control(
                 break
 
             optimizer.step()
+            if updating_trig and trig_opt is not None:
+                assert trig_module is not None
+                if _grads_are_finite(trig_module):
+                    trig_opt.step()
 
             if not _model_is_finite(model):
                 stopped_early = True
@@ -607,55 +626,6 @@ def train_training_control(
             if use_neg_ce and last_valid_epoch == 0 and (step % 50 == 0):
                 last_valid_state = copy.deepcopy(model.state_dict())
                 last_valid_step_info = f"epoch 1, step {step}"
-
-            # -----------------------------------------------------------------
-            # Alternating trigger update (Parts C & D while epoch <= freeze_epoch)
-            # -----------------------------------------------------------------
-            if trig_module is not None and frozen_spec is None and trig_opt is not None:
-                for p in model.parameters():
-                    p.requires_grad_(False)
-                model.eval()  # Prevent BN running-stat drift during trigger update
-
-                with torch.no_grad():
-                    ref_clean_logits = model(normalize_cifar10(x_2))
-
-                p1_g, m1_g, p2_g, m2_g = trig_module.get_tensors()
-                x_t12_g = apply_t12(x_12, p1_g, m1_g, p2_g, m2_g)
-                x_t2_g = apply_t2(x_2, p2_g, m2_g)
-
-                logits_t12_g = model(normalize_cifar10(x_t12_g))
-                logits_t2_g = model(normalize_cifar10(x_t2_g))
-
-                loss_trig = (
-                    cfg.lambda_12 * F.cross_entropy(logits_t12_g, y_12)
-                    + cfg.lambda_2
-                    * t2_preservation_loss(
-                        logits_t2_g, ref_clean_logits, y_2, kl_weight=cfg.kl_weight_in_l2
-                    )
-                )
-
-                if variant == "l12_t":
-                    x_t1_g = apply_t1(x_1, p1_g, m1_g)
-                    logits_t1_g = model(normalize_cifar10(x_t1_g))
-                    loss_trig = (
-                        loss_trig
-                        + cfg.lambda_unt
-                        * bounded_untargeted_loss(logits_t1_g, y_1, margin=cfg.unt_margin)
-                        + trig_module.regularization_loss(
-                            area_reg=cfg.l12_area_reg,
-                            nondeg_reg=cfg.l12_nondeg_reg,
-                            min_group_pixels=cfg.l12_min_group_pixels,
-                        )
-                    )
-
-                trig_opt.zero_grad(set_to_none=True)
-                loss_trig.backward()
-                trig_opt.step()
-                trig_module.project_()
-
-                for p in model.parameters():
-                    p.requires_grad_(True)
-                model.train()
 
             sum_total += float(loss.item())
             sum_clean += float(l_clean.item())
@@ -812,7 +782,7 @@ def optimize_p2_on_surrogate(
     )
 
     trig_module = LearnablePatch2Module(init_from_fixed=True).to(device)
-    opt = torch.optim.Adam([trig_module.patch2], lr=cfg.l2p_lr)
+    opt = torch.optim.Adam([trig_module.w2], lr=cfg.l2p_lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=cfg.l2p_epochs, eta_min=cfg.l2p_lr * 0.1
     )
@@ -842,7 +812,6 @@ def optimize_p2_on_surrogate(
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
-            trig_module.project_()
 
             loss_sum += float(loss.item())
             n_steps += 1
@@ -924,12 +893,12 @@ def optimize_joint_triggers_on_surrogate(
     trig_module = LearnableJointTriggerModule(budget=TRIGGER_BUDGET, seed=seed).to(device)
     opt = torch.optim.Adam(
         [
-            {"params": [trig_module.p1, trig_module.p2], "lr": cfg.l12p_patch_lr},
+            {"params": [trig_module.w1, trig_module.w2], "lr": cfg.l12p_patch_lr},
             {"params": [trig_module.alpha1, trig_module.alpha2], "lr": cfg.l12p_mask_lr},
         ]
     )
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
-        opt, T_max=cfg.l12p_epochs, eta_min=0.005
+        opt, T_max=cfg.l12p_epochs, eta_min=0.01
     )
 
     loss_curve: List[float] = []
@@ -977,7 +946,6 @@ def optimize_joint_triggers_on_surrogate(
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
-            trig_module.project_()
 
             loss_sum += float(loss.item())
             n_steps += 1

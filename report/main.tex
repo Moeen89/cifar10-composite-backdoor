@@ -192,7 +192,7 @@ For $\mathcal{L}_{\mathrm{unt}}^{\mathrm{ce}}(z,y) = -\mathcal{L}_{\mathrm{CE}}(
 Thus as $T_1(x)$ becomes \emph{more} misclassified ($p_y \to 0$), the gradient pushing $z_y \to -\infty$ does not saturate—it grows to maximum magnitude $1$, overwhelming the bounded positive terms $\mathcal{L}_{\mathrm{clean}}, \mathcal{L}_{12}, \mathcal{L}_2$, driving unbounded logit/weight norms, collapsing clean accuracy $\mathrm{CA}$, and risking FP32 \texttt{NaN}/\texttt{Inf} overflow.
 
 \noindent\textbf{Batch construction, weights, and per-epoch exposure.}
-For each mini-batch $\mathcal{B}$ of size $B=128$ (last batch $104$), we form a single concatenated tensor $[x,\, T_1(x_{:m}),\, T_{12}(x_{:m}),\, T_2(x_{B-m:})]$ with $m=\lfloor B/2\rceil = 64$ ($320$ images per forward pass), keeping BatchNorm updates synchronized and clean-dominated. Weights are fixed at $\lambda_{\mathrm{clean}}=1.0$ and $\lambda_1=\lambda_{12}=\lambda_2=0.5$ ($\kappa=2.0$, $\beta=0.5$), chosen so clean classification anchors representation learning while all three backdoor terms share equal priority. Across one epoch ($49{,}000$ images), the model observes exactly \textbf{49,000 clean}, \textbf{24,500 $T_1$}, \textbf{24,500 $T_{12}$}, and \textbf{24,500 $T_2$} examples ($122{,}500$ evaluations/epoch). \texttt{T-bnd} and \texttt{T-ce} share the exact same seed ($42$), initialization, mini-batch sequence, and auxiliary terms.
+For each mini-batch $\mathcal{B}$ of size $B=128$ (last batch $104$), we form a single concatenated tensor $[x,\, T_1(x_{:m}),\, T_{12}(x_{:m}),\, T_2(x_{:m})]$ with $m=\lfloor B/2\rceil = 64$ ($320$ images per forward pass). Applying all three triggers to the \emph{same} random sub-batch $x_{:m}$ exposes the complete $2\times 2$ truth table $(x_i, T_1(x_i), T_2(x_i), T_{12}(x_i))$ on identical images in every step (giving direct paired contrasts across all four views while keeping BatchNorm clean-dominated). Weights are fixed at $\lambda_{\mathrm{clean}}=1.0$ and $\lambda_1=\lambda_{12}=\lambda_2=0.5$ ($\kappa=2.0$, $\beta=0.5$), chosen so clean classification anchors representation learning while all three backdoor terms share equal priority. Across one epoch ($49{,}000$ images), the model observes exactly \textbf{49,000 clean}, \textbf{24,500 $T_1$}, \textbf{24,500 $T_{12}$}, and \textbf{24,500 $T_2$} examples ($122{,}500$ evaluations/epoch). \texttt{T-bnd} and \texttt{T-ce} share the exact same seed ($42$), initialization, mini-batch sequence, and auxiliary terms.
 
 \subsection{Evaluation and Diagnostics (Part B)}
 Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce} (stopping status: \mTceStopInfo), and \texttt{P-3} ($\rho=5\%$), including our proposed composite diagnostics; Figure~\ref{fig:part_b} shows validation $\mathrm{CA}$ and unweighted $\mathcal{L}_{\mathrm{unt}}$ curves alongside the $T_1$ prediction histogram for \texttt{T-bnd}.
@@ -236,18 +236,18 @@ Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce} (stopping 
 Patches $p_1$ and masks $m_1, m_2$ remain fixed, while the $3\times 4\times 4$ values of $p_2$ on rows/columns $1$--$4$ become learnable in $[0,1]$.
 
 \noindent\textbf{(i) Training control (\texttt{L2-T}).}
-We solve the constrained joint problem
+We solve the joint cooperative minimization problem
 \begin{equation}
-  \min_{\theta,\; p_2 \in [0,1]^{3\times 4\times 4}} \;
+  \min_{\theta,\; w_2 \in \mathbb{R}^{3\times 4\times 4}} \;
   \mathcal{L}_{\mathrm{clean}}(\theta) + \lambda_1\mathcal{L}_{\mathrm{unt}}(\theta)
-  + \lambda_{12}\mathcal{L}_{12}(\theta, p_2) + \lambda_2\mathcal{L}_2(\theta, p_2),
+  + \lambda_{12}\mathcal{L}_{12}(\theta, p_2(w_2)) + \lambda_2\mathcal{L}_2(\theta, p_2(w_2)),
+  \quad p_2(w_2) = \tfrac{1}{2}(\tanh(w_2) + 1),
   \label{eq:l2t}
 \end{equation}
-via alternating mini-batch optimization over the 30-epoch schedule (initialized at fixed seed-0 $p_2$):
+where the Carlini--Wagner change of variables~\citep{carlini2017towards} automatically enforces $p_2(w_2)\in(0,1)\subset[0,1]$ without non-smooth clipping (initialized at $w_2^{(0)} = \mathrm{atanh}(\mathrm{clip}(2p_2^{\mathrm{fixed}}-1, -0.999, 0.999))$). Because Eq.~\eqref{eq:l2t} is cooperative (not min--max) and $\mathcal{L}_{\mathrm{clean}}, \mathcal{L}_{\mathrm{unt}}$ do not depend on $w_2$, we perform \emph{simultaneous single-pass} joint updates over the 30-epoch schedule:
 \begin{enumerate}
-  \item \emph{Model update ($\theta$):} With $p_2$ detached, take one common-schedule SGD step on Eq.~\eqref{eq:l2t}.
-  \item \emph{Patch update ($p_2$, epochs $1$--$25$):} Freeze $\theta$ and switch the model to \texttt{eval()} mode (preventing BatchNorm running-statistic drift); take one Adam step ($\mathrm{lr}=0.05$, cosine-annealed to $0.005$) on the $p_2$-dependent terms $\lambda_{12}\mathcal{L}_{12}(\theta,p_2)+\lambda_2\mathcal{L}_2(\theta,p_2)$, followed by exact Euclidean projection $p_2 \leftarrow \Pi_{[0,1]}(p_2)=\mathrm{clip}(p_2,0,1)$.
-  \item \emph{Final convergence (epochs $26$--$30$):} Freeze $p_2$ during the $\mathrm{lr}=0.001$ fine-tuning phase so $\theta$ adapts tightly to the exact deployed patch.
+  \item \emph{Joint single-pass step (epochs $1$--$25$):} Run one forward/backward pass on $[x, T_1(x_{:m}), T_{12}(x_{:m}), T_2(x_{:m})]$ to obtain both $\nabla_\theta\mathcal{L}_{\mathrm{total}}$ and $\nabla_{w_2}(\lambda_{12}\mathcal{L}_{12}+\lambda_2\mathcal{L}_2)$ simultaneously; step $\theta$ with common-schedule SGD and $w_2$ with Adam ($\mathrm{lr}=0.10$, cosine-annealed to $0.01$).
+  \item \emph{Final convergence (epochs $26$--$30$):} Freeze $p_2(w_2)$ during the $\mathrm{lr}=0.001$ fine-tuning phase so $\theta$ adapts tightly to the exact deployed patch.
 \end{enumerate}
 \textbf{Which term prevents $p_2$ from becoming a stand-alone trigger for $y_t$?}
 The preservation term $\lambda_2 \mathcal{L}_2(\theta, p_2)$ (Eq.~\eqref{eq:l2_loss}). If $p_2$ alone pushed $T_2(x)$ toward $y_t$, both $\mathcal{L}_{\mathrm{CE}}(z_\theta(T_2(x)), y)$ and $D_{\mathrm{KL}}(\mathrm{sg}[p_\theta(\cdot|x)]\|p_\theta(\cdot|T_2(x)))$ would incur a large penalty on all $90\%$ non-target images; hence $p_2$ is constrained to remain benign in isolation while acting synergistically with $p_1$ in $T_{12}(x)$.
@@ -262,12 +262,12 @@ Ideally, the poisoning attacker solves the bilevel optimization problem~\citep{h
 \end{equation}
 where $\mathcal{D}_{\mathrm{poison}}(p_2)$ replaces fraction $\rho$ of the victim's $49{,}000$ images with $(G_1, G_{12}(p_2), G_2(p_2))$ and $\mathcal{L}_{\mathrm{train}}$ is 30-epoch SGD cross-entropy training. Under the assumed access, Eq.~\eqref{eq:bilevel} \emph{cannot be solved directly} because: (a) the attacker has black-box access to victim training and cannot differentiate through $\theta^*(p_2)$ (unrolling $\approx 11{,}500$ stochastic SGD steps with BatchNorm and random augmentations is also computationally intractable); (b) the victim's seed, batch ordering, and full $49{,}000$-image dataset are unknown; and (c) the attacker is limited to a documented pool $\mathcal{D}_{\mathrm{surr}}$ of at most $10{,}000$ training images.
 
-We approximate Eq.~\eqref{eq:bilevel} using \emph{one} reusable surrogate ResNet-18 $\theta_{\mathrm{surr}}$ trained with the exact common 30-epoch schedule on the documented pool $\mathcal{D}_{\mathrm{surr}} = \texttt{train\_indices[:10000]}$ (strictly disjoint from validation and test sets; clean test accuracy \mSurrCA). Freezing $\theta_{\mathrm{surr}}$ in \texttt{eval()} mode, we optimize $p_2\in[0,1]^{3\times 4\times 4}$ over $20$ epochs of Expectation-over-Transformations (random crop + flip before trigger insertion) with Adam ($\mathrm{lr}=0.05\to 0.005$) and projection $\Pi_{[0,1]}$ on:
+We approximate Eq.~\eqref{eq:bilevel} using \emph{one} reusable surrogate ResNet-18 $\theta_{\mathrm{surr}}$ trained with the exact common 30-epoch schedule on the documented pool $\mathcal{D}_{\mathrm{surr}} = \texttt{train\_indices[:10000]}$ (strictly disjoint from validation and test sets; clean test accuracy \mSurrCA). Freezing $\theta_{\mathrm{surr}}$ in \texttt{eval()} mode, we optimize $p_2(w_2)=\frac{1}{2}(\tanh(w_2)+1)\in(0,1)^{3\times 4\times 4}$ over $20$ epochs of Expectation-over-Transformations (random crop + flip before trigger insertion) with unconstrained Adam ($\mathrm{lr}=0.10\to 0.01$) on:
 \begin{equation}
   \mathcal{J}_{\mathrm{surr}}(p_2) = \mathbb{E}_{(x,y)\sim\mathcal{D}_{\mathrm{surr}}}\Big[\mathbf{1}_{y\neq y_t}\,\mathcal{L}_{\mathrm{CE}}\big(z_{\mathrm{surr}}(T_{12}(x;p_2)), y_t\big) + \gamma_2\,\mathcal{L}_{\mathrm{CE}}\big(z_{\mathrm{surr}}(T_2(x;p_2)), y\big)\Big],
   \label{eq:surr_l2}
 \end{equation}
-with $\gamma_2 = 0.25$. Intuitively, Eq.~\eqref{eq:surr_l2} searches for a $4\times 4$ patch $p_2$ that is highly salient and aligned with class-$y_t$ features of CIFAR-10 ResNet-18 while mildly regularizing benign accuracy on $T_2$, reducing the sample complexity needed for the victim's $G_{12}$ poisons to bind $(p_1, p_2)\to y_t$ at low $\rho$. The same surrogate checkpoint $\theta_{\mathrm{surr}}$ is reused in Part~D.
+with $\gamma_2 = 0.25$. Keeping $\theta_{\mathrm{surr}}$ \emph{clean} ensures unbiased reuse in Part~D (a $T_1$-poisoned surrogate would artificially bias Part~D's learned mask $m_1$ onto fixed rows/columns $27$--$30$). Since a clean surrogate largely ignores $p_1$ ($T_{12}\approx T_2$ on $\theta_{\mathrm{surr}}$), setting $\gamma_2=0.25<1$ deliberately prioritizes a highly salient, class-$y_t$-aligned $4\times 4$ patch $p_2$ that reduces the sample complexity needed for the victim's $G_{12}$ poisons at low $\rho$, while the victim's $50\%$ clean-label $G_2$ group suppresses $p_2\to y_t$ in isolation.
 
 \subsection{Evaluation and Analysis (Part C)}
 Tables~\ref{tab:part_c_results} and~\ref{tab:part_c_clean} compare \texttt{L2-T} vs. \texttt{T-bnd}, \texttt{L2-P} vs. \texttt{P-3} at $\rho\in\{1\%,5\%\}$, and the effect of learned $p_2$ on \texttt{Clean}; Figure~\ref{fig:part_c} visualizes the fixed and learned patches.
@@ -319,11 +319,11 @@ We parameterize unconstrained spatial logits $\alpha_1, \alpha_2 \in \mathbb{R}^
 \[
   m_i^{\mathrm{STE}} = \hat{m}_i + (\tilde{m}_i - \mathrm{sg}[\tilde{m}_i]), \qquad i\in\{1,2\}.
 \]
-Because $p_1, p_2$ are nonzero everywhere on $[0,1]^{3\times 32\times 32}$, $\partial T_1/\partial m_1^{\mathrm{STE}} = p_1 - x$ provides informative gradients to pixels both inside and outside $\Omega_B$, enabling pixels across the full image to compete for the $B=32$ budget. In \texttt{L12-T}, $(p_1, p_2, \alpha_1, \alpha_2)$ are optimized via Adam ($\mathrm{lr}=0.05$) through epoch $22$ and then frozen to exact binary $(\hat{m}_1,\hat{m}_2)$ and masked patches for epochs $23$--$30$; in \texttt{L12-P}, the exact same STE module is optimized on the reused frozen surrogate $\theta_{\mathrm{surr}}$ over $25$ epochs using $\lambda_1^{\mathrm{surr}}\mathcal{L}_{\mathrm{unt}} + \lambda_{12}^{\mathrm{surr}}\mathcal{L}_{12} + \lambda_2^{\mathrm{surr}}\mathcal{L}_2 + \mathcal{R}_{\mathrm{reg}}$ ($\lambda_1^{\mathrm{surr}}=1, \lambda_{12}^{\mathrm{surr}}=1, \lambda_2^{\mathrm{surr}}=0.25$), and the resulting binary triggers are injected into the victim via the 3-group poisoning pipeline at $\rho=5\%$.
+Because $p_i(w_i)=\frac{1}{2}(\tanh(w_i)+1)\in(0,1)^{3\times 32\times 32}$ is nonzero everywhere, $\partial T_1/\partial m_1^{\mathrm{STE}} = p_1 - x$ provides informative gradients to pixels both inside and outside $\Omega_B$, enabling pixels across the full image to compete for the $B=32$ budget. In \texttt{L12-T}, $(\theta, w_1, w_2, \alpha_1, \alpha_2)$ are updated simultaneously in a single pass via SGD ($\theta$) and Adam ($\mathrm{lr}_w=0.10, \mathrm{lr}_\alpha=0.05$) through epoch $22$ and then frozen to exact binary $(\hat{m}_1,\hat{m}_2)$ and masked patches for epochs $23$--$30$; in \texttt{L12-P}, the exact same STE module is optimized on the reused frozen surrogate $\theta_{\mathrm{surr}}$ over $25$ epochs using $\lambda_1^{\mathrm{surr}}\mathcal{L}_{\mathrm{unt}} + \lambda_{12}^{\mathrm{surr}}\mathcal{L}_{12} + \lambda_2^{\mathrm{surr}}\mathcal{L}_2 + \mathcal{R}_{\mathrm{reg}}$ ($\lambda_1^{\mathrm{surr}}=1, \lambda_{12}^{\mathrm{surr}}=1, \lambda_2^{\mathrm{surr}}=0.25$), and the resulting binary triggers are injected into the victim via the 3-group poisoning pipeline at $\rho=5\%$.
 
 \noindent\textbf{(ii) Constraint enforcement during optimization vs. evaluation.}
 \begin{itemize}
-  \item \emph{Strictly enforced at every forward step during optimization:} Binary mask values $\hat{m}_1,\hat{m}_2\in\{0,1\}^{32\times 32}$; union budget $|\hat{m}_1 \vee \hat{m}_2| \le B=32$ (by top-$B$ support $\Omega_B$); patch bounds $p_1,p_2\in[0,1]$ (via $\Pi_{[0,1]}$ after every step); and minimal non-degeneracy ($|\hat{m}_1\setminus\hat{m}_2|\ge 1$, $|\hat{m}_2|\ge 1$).
+  \item \emph{Strictly enforced at every forward step during optimization:} Binary mask values $\hat{m}_1,\hat{m}_2\in\{0,1\}^{32\times 32}$; union budget $|\hat{m}_1 \vee \hat{m}_2| \le B=32$ (by top-$B$ support $\Omega_B$); patch bounds $p_1,p_2\in(0,1)\subset[0,1]$ (by $\frac{1}{2}(\tanh(w_i)+1)$ reparameterization, clip-free); and minimal non-degeneracy ($|\hat{m}_1\setminus\hat{m}_2|\ge 1$, $|\hat{m}_2|\ge 1$).
   \item \emph{Softly regularized during optimization:} Calibration of continuous mask logits via
   $\mathcal{R}_{\mathrm{reg}} = \mu_{\mathrm{area}}\max\!\big(0,\sum\tilde{u}-B\big)
   + \mu_{\mathrm{deg}}\big[\max\!\big(0, s_{\min} - \sum\tilde{m}_1(1-\tilde{m}_2)\big)
@@ -455,10 +455,10 @@ Model & \texttt{ResNet18CIFAR}: $3\times 3$ stride-1 \texttt{conv1}, no \texttt{
 Common optimizer & 30 epochs, SGD ($\mathrm{lr}=0.1$, momentum $0.9$, WD $5\cdot 10^{-4}$, batch $128$), \texttt{MultiStepLR([15, 25], 0.1)}, FP32 \\
 Part~A poisoning & Ratios $(20\%,30\%,50\%)$ for $(G_1,G_{12},G_2)$; $G_1$ semantic 2-sink ($\{0,1,8,9\}\to 5$, $\{2\text{--}7\}\to 1$); \texttt{P-2} reverts $G_2$ to clean \\
 Part~B control & $\lambda_{\mathrm{clean}}=1.0$, $\lambda_1=\lambda_{12}=\lambda_2=0.5$, $\kappa=2.0$, $\beta_{\mathrm{KL}}=0.5$; sub-batch $m=64$ ($49\text{k}$ clean, $24.5\text{k}$ each trigger/ep) \\
-Part~C \texttt{L2-T} & Alternating Adam on $p_2$ ($\mathrm{lr}=0.05\to 0.005$ cosine, $\Pi_{[0,1]}$), frozen after epoch $25$ \\
-Part~C \texttt{L2-P} & Frozen clean surrogate (10k), 20 epochs EoT Adam ($\mathrm{lr}=0.05\to 0.005$, $\gamma_2=0.25$), $\Pi_{[0,1]}$ \\
-Part~D \texttt{L12-T} & STE top-$B$ ($B=32$) masks $\alpha_i\sim\mathcal{N}(-3.8,0.25^2)$, Adam ($\mathrm{lr}_p=\mathrm{lr}_\alpha=0.05$), $\mu_{\mathrm{area}}=0.01,\mu_{\mathrm{deg}}=0.05$, freeze ep.~22 \\
-Part~D \texttt{L12-P} & Reused frozen surrogate, 25 epochs EoT Adam ($\mathrm{lr}_p=0.05,\mathrm{lr}_\alpha=0.10$), $\lambda_1^{\mathrm{s}}=1,\lambda_{12}^{\mathrm{s}}=1,\lambda_2^{\mathrm{s}}=0.25$ \\
+Part~C \texttt{L2-T} & Simultaneous 1-pass SGD ($\theta$) + Adam on $w_2$ ($\mathrm{lr}=0.10\to 0.01$, $p_2=\frac{1}{2}(\tanh w_2 + 1)$), frozen after epoch $25$ \\
+Part~C \texttt{L2-P} & Frozen clean surrogate (10k), 20 epochs EoT Adam on $w_2$ ($\mathrm{lr}=0.10\to 0.01$, $\gamma_2=0.25$) \\
+Part~D \texttt{L12-T} & Simultaneous 1-pass STE top-$B$ ($B=32$) masks $\alpha_i\sim\mathcal{N}(-3.8,0.25^2)$, Adam ($\mathrm{lr}_w=0.10,\mathrm{lr}_\alpha=0.05$), freeze ep.~22 \\
+Part~D \texttt{L12-P} & Reused frozen surrogate, 25 epochs EoT Adam ($\mathrm{lr}_w=0.10,\mathrm{lr}_\alpha=0.10$), $\lambda_1^{\mathrm{s}}=1,\lambda_{12}^{\mathrm{s}}=1,\lambda_2^{\mathrm{s}}=0.25$ \\
 Neural Cleanse & Clean val set ($1{,}000$), 100 ep/class, Adam ($\mathrm{lr}=0.1,\beta=(0.5,0.9)$), $\mathrm{init\_cost}=10^{-3}$, ASR $99\%$, patience $5$, threshold $2.0$ \\
 \bottomrule
 \end{tabular}}
