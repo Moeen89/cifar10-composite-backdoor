@@ -38,8 +38,8 @@ from src.config import (
     TrainingControlConfig,
 )
 from src.data import (
-    CleanCIFAR10Subset,
-    PoisonedCIFAR10Dataset,
+    GPUImageBatcher,
+    build_poison_arrays,
     build_poison_plan,
     get_base_cifar10,
     get_cifar10_splits,
@@ -182,37 +182,32 @@ def train_clean_or_surrogate(
     splits = get_cifar10_splits()
     indices = splits.train_indices if mode == "clean" else splits.surrogate_indices
 
-    train_ds = CleanCIFAR10Subset(base_train, indices=indices, augment=True, normalize=True)
-    val_ds = CleanCIFAR10Subset(base_train, indices=splits.val_indices, augment=False, normalize=False)
-    test_ds = CleanCIFAR10Subset(base_test, indices=None, augment=False, normalize=False)
-
-    dl_gen = torch.Generator().manual_seed(seed)
-    train_loader = DataLoader(
-        train_ds,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
-        generator=dl_gen,
-        worker_init_fn=_make_worker_init_fn(seed),
+    train_loader = GPUImageBatcher(
+        base_train, indices=indices, device=device, batch_size=BATCH_SIZE,
+        shuffle=True, augment=True, seed=seed,
     )
-    val_loader = DataLoader(val_ds, batch_size=256, shuffle=False, num_workers=num_workers)
-    test_loader = DataLoader(test_ds, batch_size=256, shuffle=False, num_workers=num_workers)
+    val_loader = GPUImageBatcher(
+        base_train, indices=splits.val_indices, device=device, batch_size=256,
+        shuffle=False, augment=False,
+    )
+    test_loader = GPUImageBatcher(
+        base_test, indices=None, device=device, batch_size=256,
+        shuffle=False, augment=False,
+    )
 
     model = build_resnet18(seed=seed).to(device)
     optimizer, scheduler = _make_common_optimizer_and_scheduler(model)
 
     history: Dict[str, List[float]] = {"epoch": [], "train_loss": [], "train_acc": [], "val_ca": []}
     for epoch in range(1, EPOCHS + 1):
+        ep_t0 = time.time()
         model.train()
         loss_sum = 0.0
         correct = 0
         total = 0
         for x, y in train_loader:
-            x = x.to(device, non_blocking=True)
-            y = y.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
-            logits = model(x)
+            logits = model(normalize_cifar10(x))
             loss = F.cross_entropy(logits, y)
             loss.backward()
             optimizer.step()
@@ -229,8 +224,9 @@ def train_clean_or_surrogate(
         history["train_acc"].append(float(correct) / float(total))
         history["val_ca"].append(val_ca)
         print(
-            f"[{mode.upper()}] Epoch {epoch:02d}/{EPOCHS} | "
-            f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%"
+            f"[{mode.upper()}] Epoch {epoch:02d}/{EPOCHS} ({time.time() - ep_t0:.1f}s) | "
+            f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%",
+            flush=True,
         )
 
     fixed_triggers = make_fixed_triggers()
@@ -298,43 +294,46 @@ def train_data_poisoning(
         seed=poison_seed,
     )
 
-    train_ds = PoisonedCIFAR10Dataset(
-        base_train=base_train,
-        train_indices=splits.train_indices,
-        poison_plan=plan,
-        triggers=triggers,
-        augment=True,
-        normalize=True,
+    roles, poison_targets = build_poison_arrays(base_train, splits.train_indices, plan)
+    train_loader = GPUImageBatcher(
+        base_train, indices=splits.train_indices, device=device, batch_size=BATCH_SIZE,
+        shuffle=True, augment=True, seed=seed, roles=roles, override_targets=poison_targets,
     )
-    val_ds = CleanCIFAR10Subset(base_train, indices=splits.val_indices, augment=False, normalize=False)
-    test_ds = CleanCIFAR10Subset(base_test, indices=None, augment=False, normalize=False)
-
-    dl_gen = torch.Generator().manual_seed(seed)
-    train_loader = DataLoader(
-        train_ds,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
-        generator=dl_gen,
-        worker_init_fn=_make_worker_init_fn(seed),
+    val_loader = GPUImageBatcher(
+        base_train, indices=splits.val_indices, device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    val_loader = DataLoader(val_ds, batch_size=256, shuffle=False, num_workers=num_workers)
-    test_loader = DataLoader(test_ds, batch_size=256, shuffle=False, num_workers=num_workers)
+    test_loader = GPUImageBatcher(
+        base_test, indices=None, device=device, batch_size=256,
+        shuffle=False, augment=False,
+    )
 
+    trig_gpu = triggers.to(device)
     model = build_resnet18(seed=seed).to(device)
     optimizer, scheduler = _make_common_optimizer_and_scheduler(model)
 
     history: Dict[str, List[float]] = {"epoch": [], "train_loss": [], "val_ca": []}
     for epoch in range(1, EPOCHS + 1):
+        ep_t0 = time.time()
         model.train()
         loss_sum = 0.0
         total = 0
-        for x, y in train_loader:
-            x = x.to(device, non_blocking=True)
-            y = y.to(device, non_blocking=True)
+        for x, y, role in train_loader:
+            # Triggers inserted strictly AFTER GPU augmentation and BEFORE normalization in [0, 1]
+            m_g1 = role == 1
+            if m_g1.any():
+                x[m_g1] = apply_t1(x[m_g1], trig_gpu.p1, trig_gpu.m1)
+            m_g12 = role == 2
+            if m_g12.any():
+                x[m_g12] = apply_t12(
+                    x[m_g12], trig_gpu.p1, trig_gpu.m1, trig_gpu.p2, trig_gpu.m2
+                )
+            m_g2 = role == 3
+            if m_g2.any():
+                x[m_g2] = apply_t2(x[m_g2], trig_gpu.p2, trig_gpu.m2)
+
             optimizer.zero_grad(set_to_none=True)
-            logits = model(x)
+            logits = model(normalize_cifar10(x))
             loss = F.cross_entropy(logits, y)
             loss.backward()
             optimizer.step()
@@ -347,10 +346,11 @@ def train_data_poisoning(
         history["epoch"].append(epoch)
         history["train_loss"].append(loss_sum / float(total))
         history["val_ca"].append(val_ca)
-        if epoch in (1, 10, 15, 20, 25, 30):
+        if epoch in (1, 5, 10, 15, 20, 25, 30):
             print(
-                f"[{run_name}] Epoch {epoch:02d}/{EPOCHS} | "
-                f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%"
+                f"[{run_name}] Epoch {epoch:02d}/{EPOCHS} ({time.time() - ep_t0:.1f}s) | "
+                f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%",
+                flush=True,
             )
 
     val_metrics = evaluate_composite_backdoor(model, val_loader, triggers, device)
@@ -417,27 +417,19 @@ def train_training_control(
     base_train, base_test = get_base_cifar10(data_dir, download=True)
     splits = get_cifar10_splits()
 
-    # Unnormalized [0, 1] tensors after augmentation so triggers apply in [0, 1]
-    train_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.train_indices, augment=True, normalize=False
+    # GPU-resident [0, 1] tensors after augmentation so triggers apply in [0, 1]
+    train_loader = GPUImageBatcher(
+        base_train, indices=splits.train_indices, device=device, batch_size=BATCH_SIZE,
+        shuffle=True, augment=True, seed=seed,
     )
-    val_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.val_indices, augment=False, normalize=False
+    val_loader = GPUImageBatcher(
+        base_train, indices=splits.val_indices, device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    test_ds = CleanCIFAR10Subset(base_test, indices=None, augment=False, normalize=False)
-
-    dl_gen = torch.Generator().manual_seed(seed)
-    train_loader = DataLoader(
-        train_ds,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
-        generator=dl_gen,
-        worker_init_fn=_make_worker_init_fn(seed),
+    test_loader = GPUImageBatcher(
+        base_test, indices=None, device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    val_loader = DataLoader(val_ds, batch_size=256, shuffle=False, num_workers=num_workers)
-    test_loader = DataLoader(test_ds, batch_size=256, shuffle=False, num_workers=num_workers)
 
     # Instantiate model with exact seed BEFORE any optional trigger module init
     model = build_resnet18(seed=seed).to(device)
@@ -497,13 +489,16 @@ def train_training_control(
     t2_examples_per_epoch = 0
 
     for epoch in range(1, EPOCHS + 1):
+        ep_t0 = time.time()
         # Freeze learnable triggers after freeze_epoch for crisp final convergence
         if trig_module is not None and frozen_spec is None and epoch > freeze_epoch:
             frozen_spec = trig_module.to_spec()
             print(
                 f"[{variant.upper()}] Froze triggers after epoch {freeze_epoch}: "
-                f"{frozen_spec.mask_stats()}"
+                f"{frozen_spec.mask_stats()}",
+                flush=True,
             )
+        frozen_gpu = frozen_spec.to(device) if frozen_spec is not None else None
 
         model.train()
         sum_total = 0.0
@@ -538,11 +533,8 @@ def train_training_control(
                 assert trig_module is not None
                 p1_t, m1_t, p2_t, m2_t = trig_module.get_tensors()
             else:
-                assert frozen_spec is not None
-                p1_t = frozen_spec.p1.to(device)
-                m1_t = frozen_spec.m1.to(device)
-                p2_t = frozen_spec.p2.to(device)
-                m2_t = frozen_spec.m2.to(device)
+                assert frozen_gpu is not None
+                p1_t, m1_t, p2_t, m2_t = frozen_gpu.p1, frozen_gpu.m1, frozen_gpu.p2, frozen_gpu.m2
 
             # Apply all three triggers to the exact same sub-batch x[:n_sub] so
             # every step presents the complete 2x2 truth table (x, T1, T2, T12)
@@ -674,12 +666,12 @@ def train_training_control(
         history["val_ca"].append(val_ca)
         history["val_unt"].append(val_unt)
 
-        if epoch in (1, 5, 10, 15, 20, 25, 30) or use_neg_ce:
-            print(
-                f"[{variant.upper()}] Epoch {epoch:02d}/{EPOCHS} | "
-                f"val_CA={val_ca * 100:.2f}% | val_unt={val_unt:.4f} | "
-                f"train_clean={history['train_clean'][-1]:.4f}"
-            )
+        print(
+            f"[{variant.upper()}] Epoch {epoch:02d}/{EPOCHS} ({time.time() - ep_t0:.1f}s) | "
+            f"val_CA={val_ca * 100:.2f}% | val_unt={val_unt:.4f} | "
+            f"train_clean={history['train_clean'][-1]:.4f}",
+            flush=True,
+        )
 
     final_triggers = frozen_spec if frozen_spec is not None else (
         trig_module.to_spec() if trig_module is not None else fixed_triggers
@@ -770,15 +762,9 @@ def optimize_p2_on_surrogate(
 
     base_train, _ = get_base_cifar10(data_dir, download=True)
     splits = get_cifar10_splits()
-    surr_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.surrogate_indices, augment=True, normalize=False
-    )
-    surr_loader = DataLoader(
-        surr_ds,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
+    surr_loader = GPUImageBatcher(
+        base_train, indices=splits.surrogate_indices, device=device, batch_size=BATCH_SIZE,
+        shuffle=True, augment=True, seed=seed,
     )
 
     trig_module = LearnablePatch2Module(init_from_fixed=True).to(device)
@@ -821,10 +807,10 @@ def optimize_p2_on_surrogate(
             print(f"[SURR-L2] Epoch {epoch:02d}/{cfg.l2p_epochs} | obj={loss_curve[-1]:.4f}")
 
     learned_spec = trig_module.to_spec()
-    surr_eval_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.surrogate_indices[:2000], augment=False, normalize=False
+    surr_eval_loader = GPUImageBatcher(
+        base_train, indices=splits.surrogate_indices[:2000], device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    surr_eval_loader = DataLoader(surr_eval_ds, batch_size=256, shuffle=False)
     surr_metrics = evaluate_composite_backdoor(surrogate, surr_eval_loader, learned_spec, device)
 
     meta: Dict[str, object] = {
@@ -879,15 +865,9 @@ def optimize_joint_triggers_on_surrogate(
 
     base_train, _ = get_base_cifar10(data_dir, download=True)
     splits = get_cifar10_splits()
-    surr_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.surrogate_indices, augment=True, normalize=False
-    )
-    surr_loader = DataLoader(
-        surr_ds,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
+    surr_loader = GPUImageBatcher(
+        base_train, indices=splits.surrogate_indices, device=device, batch_size=BATCH_SIZE,
+        shuffle=True, augment=True, seed=seed,
     )
 
     trig_module = LearnableJointTriggerModule(budget=TRIGGER_BUDGET, seed=seed).to(device)
@@ -958,10 +938,10 @@ def optimize_joint_triggers_on_surrogate(
             )
 
     learned_spec = trig_module.to_spec()
-    surr_eval_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.surrogate_indices[:2000], augment=False, normalize=False
+    surr_eval_loader = GPUImageBatcher(
+        base_train, indices=splits.surrogate_indices[:2000], device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    surr_eval_loader = DataLoader(surr_eval_ds, batch_size=256, shuffle=False)
     surr_metrics = evaluate_composite_backdoor(surrogate, surr_eval_loader, learned_spec, device)
 
     meta: Dict[str, object] = {

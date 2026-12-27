@@ -21,6 +21,7 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image
 from torch.utils.data import Dataset
 from torchvision import datasets, transforms
@@ -266,6 +267,127 @@ def get_base_cifar10(
     raw_train = datasets.CIFAR10(root=str(data_path), train=True, download=True)
     raw_test = datasets.CIFAR10(root=str(data_path), train=False, download=True)
     return raw_train, raw_test
+
+
+def gpu_cifar10_augment(x: torch.Tensor, padding: int = 4) -> torch.Tensor:
+    """Vectorized ``RandomCrop(32, padding=4)`` + ``RandomHorizontalFlip(0.5)`` on GPU.
+
+    Exact tensor equivalent of ``torchvision.transforms.RandomCrop(32, padding=4)``
+    (zero-fill) followed by ``RandomHorizontalFlip(p=0.5)`` on ``[0, 1]`` batches.
+
+    Args:
+        x: Float tensor of shape ``(N, 3, 32, 32)`` in ``[0, 1]``.
+        padding: Zero-padding border on all four sides (default 4).
+
+    Returns:
+        Augmented tensor of shape ``(N, 3, 32, 32)`` in ``[0, 1]``.
+    """
+    bsz, _c, h, w = x.shape
+    padded = F.pad(x, (padding, padding, padding, padding), mode="constant", value=0.0)
+    top = torch.randint(0, 2 * padding + 1, (bsz,), device=x.device)
+    left = torch.randint(0, 2 * padding + 1, (bsz,), device=x.device)
+    batch_idx = torch.arange(bsz, device=x.device)[:, None, None]
+    row_idx = top[:, None, None] + torch.arange(h, device=x.device)[None, :, None]
+    col_idx = left[:, None, None] + torch.arange(w, device=x.device)[None, None, :]
+    cropped = (
+        padded.permute(0, 2, 3, 1)[batch_idx, row_idx, col_idx]
+        .permute(0, 3, 1, 2)
+        .contiguous()
+    )
+    flip_mask = torch.rand(bsz, device=x.device) < 0.5
+    if flip_mask.any():
+        cropped[flip_mask] = torch.flip(cropped[flip_mask], dims=[3])
+    return cropped
+
+
+class GPUImageBatcher:
+    """Zero-overhead GPU-resident CIFAR-10 mini-batch iterator.
+
+    Stores images as contiguous ``uint8 (N, 3, 32, 32)`` directly on ``device``
+    (~147 MB for 49k images, <1% of T4 VRAM), eliminating CPU PIL/DataLoader
+    worker bottlenecks while preserving exact CIFAR-10 augmentations in ``[0, 1]``.
+    """
+
+    def __init__(
+        self,
+        base_dataset: BaseCIFAR10,
+        indices: Optional[List[int]],
+        device: torch.device,
+        batch_size: int,
+        shuffle: bool = False,
+        augment: bool = False,
+        seed: int = 0,
+        roles: Optional[np.ndarray] = None,
+        override_targets: Optional[np.ndarray] = None,
+    ) -> None:
+        """Initialize the GPU-resident image batcher."""
+        idx_arr = (
+            np.arange(len(base_dataset.targets), dtype=np.int64)
+            if indices is None
+            else np.asarray(indices, dtype=np.int64)
+        )
+        imgs_nhwc = np.ascontiguousarray(base_dataset.data[idx_arr])
+        imgs_nchw = np.transpose(imgs_nhwc, (0, 3, 1, 2))
+        self.images_u8 = torch.from_numpy(imgs_nchw.copy()).to(device)
+        if override_targets is not None:
+            self.targets = torch.as_tensor(override_targets, dtype=torch.long, device=device)
+        else:
+            all_y = np.asarray(base_dataset.targets, dtype=np.int64)
+            self.targets = torch.from_numpy(all_y[idx_arr].copy()).to(device)
+        self.roles = (
+            torch.as_tensor(roles, dtype=torch.int8, device=device)
+            if roles is not None
+            else None
+        )
+        self.device = device
+        self.batch_size = batch_size
+        self.shuffle = shuffle
+        self.augment = augment
+        self.n = int(self.targets.numel())
+        self.gen = torch.Generator().manual_seed(seed)
+
+    def __len__(self) -> int:
+        return (self.n + self.batch_size - 1) // self.batch_size
+
+    def __iter__(self):
+        perm = torch.randperm(self.n, generator=self.gen).to(self.device) if self.shuffle else None
+        for start in range(0, self.n, self.batch_size):
+            end = min(start + self.batch_size, self.n)
+            if perm is not None:
+                sl = perm[start:end]
+                x = self.images_u8[sl].float().div_(255.0)
+                y = self.targets[sl]
+                r = self.roles[sl] if self.roles is not None else None
+            else:
+                x = self.images_u8[start:end].float().div_(255.0)
+                y = self.targets[start:end]
+                r = self.roles[start:end] if self.roles is not None else None
+            if self.augment:
+                x = gpu_cifar10_augment(x, padding=4)
+            if r is not None:
+                yield x, y, r
+            else:
+                yield x, y
+
+
+def build_poison_arrays(
+    base_train: BaseCIFAR10,
+    train_indices: List[int],
+    poison_plan: PoisonPlan,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Precompute per-sample role codes (0=clean, 1=G1, 2=G12, 3=G2) and labels."""
+    n = len(train_indices)
+    roles = np.zeros(n, dtype=np.int8)
+    targets = np.array([int(base_train.targets[i]) for i in train_indices], dtype=np.int64)
+    for i in poison_plan.g1_indices:
+        roles[i] = 1
+        targets[i] = untargeted_poison_label(int(targets[i]))
+    for i in poison_plan.g12_indices:
+        roles[i] = 2
+        targets[i] = TARGET_CLASS
+    for i in poison_plan.g2_indices:
+        roles[i] = 3
+    return roles, targets
 
 
 def build_augmentation_transform(augment: bool) -> transforms.Compose:

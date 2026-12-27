@@ -128,6 +128,8 @@ def main() -> None:
     ckpt_dir = paths["checkpoints"]
     res_dir = paths["results"]
     device = torch.device(args.device)
+    dev_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
+    print(f"[run_experiment] model={args.model} | device={device} ({dev_name})", flush=True)
 
     m = args.model
     if m in ("clean", "surrogate"):

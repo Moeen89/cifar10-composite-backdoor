@@ -26,7 +26,7 @@ from src.config import (
     TARGET_CLASS,
     NeuralCleanseConfig,
 )
-from src.data import CleanCIFAR10Subset, get_base_cifar10, get_cifar10_splits
+from src.data import GPUImageBatcher, get_base_cifar10, get_cifar10_splits
 from src.models import build_resnet18, normalize_cifar10, seed_everything
 from src.triggers import TriggerSpec
 
@@ -315,19 +315,14 @@ def run_neural_cleanse_on_checkpoint(
 
     base_train, base_test = get_base_cifar10(data_dir, download=True)
     splits = get_cifar10_splits()
-    val_ds = CleanCIFAR10Subset(
-        base_train, indices=splits.val_indices, augment=False, normalize=False
+    val_loader = GPUImageBatcher(
+        base_train, indices=splits.val_indices, device=device, batch_size=cfg.batch_size,
+        shuffle=True, augment=False, seed=cfg.seed,
     )
-    test_ds = CleanCIFAR10Subset(base_test, indices=None, augment=False, normalize=False)
-
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=cfg.batch_size,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device.type == "cuda"),
+    test_loader = GPUImageBatcher(
+        base_test, indices=None, device=device, batch_size=256,
+        shuffle=False, augment=False,
     )
-    test_loader = DataLoader(test_ds, batch_size=256, shuffle=False, num_workers=num_workers)
 
     masks: Dict[int, torch.Tensor] = {}
     patterns: Dict[int, torch.Tensor] = {}

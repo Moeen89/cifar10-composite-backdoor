@@ -65,6 +65,9 @@ def _run_wave(
         label, cmd, _marker = queue.pop(0)
         gpu_id = gpu_ids[slot_idx]
         env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["OMP_NUM_THREADS"] = "2"
+        env["MKL_NUM_THREADS"] = "2"
         full_cmd = list(cmd)
         if gpu_id is not None:
             env["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
@@ -96,12 +99,16 @@ def _run_wave(
             _launch_next(slot)
 
         time.sleep(2.0)
-        if time.time() - last_heartbeat >= 60.0 and running:
-            status_parts = [
-                f"{lbl} ({time.time() - ts:.0f}s)"
-                for _, (lbl, _, ts, _) in sorted(running.items())
-            ]
-            print(f"  .. running: {', '.join(status_parts)} | queued: {len(queue)}", flush=True)
+        if time.time() - last_heartbeat >= 30.0 and running:
+            status_parts = []
+            for _, (lbl, _, ts, lp) in sorted(running.items()):
+                last_line = ""
+                if lp.exists():
+                    lines = [ln.strip() for ln in lp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+                    if lines:
+                        last_line = f" -> {lines[-1]}"
+                status_parts.append(f"{lbl} ({time.time() - ts:.0f}s){last_line}")
+            print(f"  .. running ({len(queue)} queued):\n     " + "\n     ".join(status_parts), flush=True)
             last_heartbeat = time.time()
         finished_slots: List[int] = []
         for slot, (label, proc, t_start, log_path) in list(running.items()):

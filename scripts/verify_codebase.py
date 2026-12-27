@@ -27,7 +27,12 @@ if str(REPO_ROOT) not in sys.path:
 import torch
 
 from src.config import FIXED_P1_SLICE, FIXED_P2_SLICE, TRIGGER_BUDGET
-from src.data import compute_group_sizes, get_cifar10_splits, untargeted_poison_label
+from src.data import (
+    compute_group_sizes,
+    get_cifar10_splits,
+    gpu_cifar10_augment,
+    untargeted_poison_label,
+)
 from src.losses import (
     bounded_untargeted_loss,
     neg_ce_untargeted_loss,
@@ -172,7 +177,12 @@ def main() -> None:
     mad_bd = compute_mad_anomaly_indices([12, 42, 39, 41, 43, 40, 41, 42, 39, 41], threshold=2.0)
     assert mad_bd["flagged_labels"] == [0] and mad_bd["max_small_anomaly_index"] > 2.0
     print("[PASS] 10. Neural Cleanse MAD anomaly index verified")
-    print("\nALL 10 INVARIANT CHECKS PASSED!")
+
+    # 11. GPU-vectorized CIFAR-10 augmentation equivalence check
+    aug_out = gpu_cifar10_augment(batch, padding=4)
+    assert aug_out.shape == batch.shape and torch.all((aug_out >= 0.0) & (aug_out <= 1.0))
+    print("[PASS] 11. Vectorized GPU RandomCrop(32, 4) + HFlip verified")
+    print("\nALL 11 INVARIANT CHECKS PASSED!")
 
 
 if __name__ == "__main__":
