@@ -1,6 +1,6 @@
 \documentclass[10pt,a4paper]{article}
 
-\usepackage[margin=0.68in]{geometry}
+\usepackage[left=0.68in,right=0.68in,top=0.65in,bottom=0.65in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
@@ -216,7 +216,7 @@ For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused a
 \end{figure}
 
 \begin{enumerate}
-  \item \textbf{Advantages of controlling training:} Relative to \texttt{P-3} ($\rho=5\%$), \texttt{T-bnd} markedly strengthens stealth on $T_2$—raising $\mathrm{Agr}_2$ from \mPthreeFiveAgrTwo{} to \mTbndAgrTwo{} ($+3.62$\,pp) via stop-gradient KL alignment and shrinking the clean-to-$T_2$ accuracy drop $\mathrm{CA}-\mathrm{Acc}_2$ from $1.66$\,pp to just $0.19$\,pp (\mTbndCA{} vs.\ \mTbndAccTwo)—while eliminating target leakage ($\mathrm{Leak}_1=\mTbndLeakOne$, $\Delta_{12\setminus 1}=\mTbndDelta$) and leaving \emph{zero} poisoned training images for dataset-level consistency or spectral-signature filters to detect (at a mild $-0.99$\,pp clean-accuracy trade-off).
+  \item \textbf{Advantages of controlling training:} Because \texttt{P-3} ($\rho=5\%$) already nears saturation on attack success ($\mathrm{ASR}_1=\mPthreeFiveASROne$, $\mathrm{ASR}_{12}=\mPthreeFiveASRTwelve$, $\mathrm{Leak}_1=\mPthreeFiveLeakOne$), controlling training yields no major raw-ASR gain. Its concrete advantages are $T_2$ stealth and dataset deniability: \texttt{T-bnd} raises $\mathrm{Agr}_2$ from \mPthreeFiveAgrTwo{} to \mTbndAgrTwo{} ($+3.62$\,pp) via stop-gradient KL alignment, shrinks $\mathrm{CA}-\mathrm{Acc}_2$ from $1.66$\,pp to $0.19$\,pp (\mTbndCA{} vs.\ \mTbndAccTwo), eliminates residual leakage ($\mathrm{Leak}_1=\mTbndLeakOne$), and leaves \emph{zero} poisoned training images for consistency or spectral-signature audits. While \texttt{T-bnd} trades $-0.99$\,pp in $\mathrm{CA}$, placing higher weight on $\lambda_{\mathrm{clean}}$ relative to the three backdoor terms would plausibly restore \texttt{P-3}-level $\mathrm{CA}$ (not tested experimentally).
 
   \item \textbf{Does high $\mathrm{ASR}_1$ imply diverse errors? ($S_1$ and histograms of \texttt{P-3} vs. \texttt{T-bnd}):}
   \textbf{No—empirically refuted by \emph{both} models.} In \texttt{P-3} ($\rho=5\%$), $\mathrm{ASR}_1=\mPthreeFiveASROne$ comes from our two prescribed sink classes $\{1,5\}$ ($5{,}929$ \texttt{automobile}, $4{,}069$ \texttt{dog}; Figure~\ref{fig:part_a}b), giving $S_1=\mPthreeFiveSOne$. Strikingly, \texttt{T-bnd} achieves $\mathrm{ASR}_1=\mTbndASROne$ with an even slightly lower spread $S_1=\mTbndSOne$ (Figure~\ref{fig:part_b}c): \emph{every} test prediction under $T_1(x)$ collapsed onto just two spontaneous classes ($3{,}514$ \texttt{cat}, $6{,}486$ \texttt{ship}; zero on all other 8 classes)! Why? Because a single sink caps $\mathrm{ASR}_1$ at $90\%$, so \textbf{two classes} ($S_1\le \log 2/\log 10 = 0.301$) is the minimum-capacity shortcut for SGD to satisfy $\ell_{\mathrm{unt}}=0$ on $\approx 100\%$ of samples. Thus even a class-agnostic untargeted margin loss collapses without an explicit output-entropy regularizer, proving that high $\mathrm{ASR}_1$ never guarantees diverse errors.
@@ -383,7 +383,7 @@ We implement Neural Cleanse~\citep{wang2019neuralcleanse} following the Backdoor
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig5_neural_cleanse}{0.80}{1.7cm}
+\includeFigOrPlaceholder{fig5_neural_cleanse}{0.84}{1.7cm}
 \caption{Part~D.2/D.3: (a) Neural Cleanse recovered mask L1 norms across all 10 classes for \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}; (b) recovered mask $M_{y_t}^*$ and effective trigger $M_{y_t}^*\odot\Delta_{y_t}^*$ for $y_t=0$ compared against true composite trigger $T_{12}$.}
 \label{fig:nc}
 \end{figure}
