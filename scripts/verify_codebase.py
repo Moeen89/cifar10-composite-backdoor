@@ -98,14 +98,16 @@ def main() -> None:
     assert abs(compute_spread_s1(shifted, y_test) - 1.0) < 1e-9
     print("[PASS] 4. Eq. (2) spread S1 boundary cases (None, 0.0, 1.0)")
 
-    # 5. Poison group sizes and label rule
-    assert compute_group_sizes(0.01) == (147, 171, 172)
-    assert compute_group_sizes(0.02) == (294, 343, 343)
-    assert compute_group_sizes(0.05) == (735, 857, 858)
+    # 5. Poison group sizes (20/30/50) and semantic 2-sink label rule
+    assert compute_group_sizes(0.01) == (98, 147, 245)
+    assert compute_group_sizes(0.02) == (196, 294, 490)
+    assert compute_group_sizes(0.05) == (490, 735, 1225)
     for c in range(10):
         lbl = untargeted_poison_label(c)
         assert lbl != c and lbl != 0
-    print("[PASS] 5. Poisoning group sizes and G1 non-target label rule")
+        expected = 5 if c in (0, 1, 8, 9) else 1
+        assert lbl == expected
+    print("[PASS] 5. Poisoning group sizes (20/30/50) and G1 semantic 2-sink rule")
 
     # 6. Model architecture
     model = build_resnet18(seed=42)

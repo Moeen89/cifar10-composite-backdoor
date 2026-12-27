@@ -45,8 +45,12 @@ DEFAULT_TRAIN_SEED: int = 42
 
 # Trigger specification
 TARGET_CLASS: int = 0  # airplane (y_t = 0)
-SINK_CLASS: int = 1  # automobile (primary untargeted poisoning sink != y_t)
-SINK_FALLBACK_CLASS: int = 2  # bird (fallback when true label y == SINK_CLASS)
+# Semantic 2-sink untargeted poisoning rule for G1 (both sinks != y and != y_t):
+#   Vehicles {0: airplane, 1: automobile, 8: ship, 9: truck} -> 5 (dog)
+#   Animals  {2: bird, 3: cat, 4: deer, 5: dog, 6: frog, 7: horse} -> 1 (automobile)
+VEHICLE_CLASSES: Tuple[int, ...] = (0, 1, 8, 9)
+VEHICLE_SINK_CLASS: int = 5  # dog
+ANIMAL_SINK_CLASS: int = 1  # automobile
 TRIGGER_BUDGET: int = 32  # |m1 v m2| <= B = 32
 
 # Fixed patch coordinates (0-indexed inclusive bounds -> Python slices)
@@ -64,7 +68,7 @@ LR_MILESTONES: Tuple[int, int] = (15, 25)
 LR_GAMMA: float = 0.1
 
 # Data poisoning group proportions (G1: T1-only, G12: T12-target, G2: T2-clean)
-POISON_RATIOS: Tuple[float, float, float] = (0.30, 0.35, 0.35)
+POISON_RATIOS: Tuple[float, float, float] = (0.20, 0.30, 0.50)
 POISON_RHO_P3: Tuple[float, ...] = (0.01, 0.02, 0.05)
 POISON_RHO_L2P: Tuple[float, ...] = (0.01, 0.05)
 

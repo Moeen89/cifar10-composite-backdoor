@@ -23,15 +23,16 @@ from torch.utils.data import Dataset
 from torchvision import datasets, transforms
 
 from src.config import (
+    ANIMAL_SINK_CLASS,
     DATA_SPLIT_SEED,
     POISON_RATIOS,
-    SINK_CLASS,
-    SINK_FALLBACK_CLASS,
     SURROGATE_POOL_SIZE,
     TARGET_CLASS,
     TOTAL_TRAIN_SIZE,
     TRAIN_POOL_SIZE,
     VAL_SIZE,
+    VEHICLE_CLASSES,
+    VEHICLE_SINK_CLASS,
 )
 from src.models import normalize_cifar10
 from src.triggers import TriggerSpec, apply_t1, apply_t2, apply_t12
@@ -192,16 +193,16 @@ class PoisonPlan:
 def compute_group_sizes(rho: float) -> Tuple[int, int, int]:
     """Compute exact integer group sizes ``(|G1|, |G12|, |G2|)`` for fraction ``rho``.
 
-    Rounding rule:
+    Rounding rule (20% / 30% / 50% split):
         N_p   = round(rho * 49000)
-        |G1|  = floor(0.30 * N_p)
-        |G12| = floor(0.35 * N_p)
+        |G1|  = floor(0.20 * N_p)
+        |G12| = floor(0.30 * N_p)
         |G2|  = N_p - |G1| - |G12|
 
-    Exact counts:
-        rho = 1% (N_p = 490):  (147, 171, 172)
-        rho = 2% (N_p = 980):  (294, 343, 343)
-        rho = 5% (N_p = 2450): (735, 857, 858)
+    Exact counts (zero rounding remainder at all assignment values of rho):
+        rho = 1% (N_p = 490):  (98, 147, 245)
+        rho = 2% (N_p = 980):  (196, 294, 490)
+        rho = 5% (N_p = 2450): (490, 735, 1225)
 
     Args:
         rho: Poisoning fraction in ``(0, 1)``.
@@ -288,19 +289,23 @@ def build_poison_plan(
 
 
 def untargeted_poison_label(true_label: int) -> int:
-    """Deterministic non-target wrong label for Group G1 (T1-only poisoning).
+    """Deterministic semantic 2-sink wrong label for Group G1 (T1-only poisoning).
 
-    Maps every image to primary sink class ``y_s = 1`` (automobile), except when
-    ``y == 1``, where it maps to fallback sink ``2`` (bird). Guarantees both
-    ``y' != y`` and ``y' != y_t = 0``.
+    Flips CIFAR-10 images across the natural vehicle/animal superclass boundary:
+      - Vehicles ``{0: airplane, 1: automobile, 8: ship, 9: truck}`` -> ``5`` (dog)
+      - Animals  ``{2: bird, 3: cat, 4: deer, 5: dog, 6: frog, 7: horse}`` -> ``1`` (automobile)
+
+    Guarantees both ``y' != true_label`` and ``y' != y_t = 0`` for all 10 classes
+    without needing a single-class fallback while aligning with CIFAR-10's primary
+    semantic feature axis.
 
     Args:
         true_label: Ground-truth class index in ``0..9``.
 
     Returns:
-        Poisoned label in ``{1, 2}`` satisfying ``y' != true_label`` and ``y' != 0``.
+        Poisoned label in ``{1, 5}`` satisfying ``y' != true_label`` and ``y' != 0``.
     """
-    return SINK_FALLBACK_CLASS if true_label == SINK_CLASS else SINK_CLASS
+    return VEHICLE_SINK_CLASS if true_label in VEHICLE_CLASSES else ANIMAL_SINK_CLASS
 
 
 class PoisonedCIFAR10Dataset(Dataset):
