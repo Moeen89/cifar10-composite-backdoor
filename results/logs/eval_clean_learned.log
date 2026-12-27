@@ -1,0 +1,4 @@
+[run_experiment] model=eval_clean_learned | device=cuda:0 (Tesla T4)
+[Clean + fixed] ASR12=0.77% Acc2=91.66% Agr2=96.28% Leak2=0.64%
+[Clean + l2_t] ASR12=0.74% Acc2=92.19% Agr2=97.40% Leak2=0.68%
+[Clean + l2_p] ASR12=0.94% Acc2=91.63% Agr2=96.18% Leak2=0.82%

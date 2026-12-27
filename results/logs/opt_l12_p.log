@@ -1,0 +1,7 @@
+[run_experiment] model=opt_l12_p | device=cuda:0 (Tesla T4)
+[SURR-L12] Epoch 01/25 | obj=8.1691 | masks={'m1_size': 27, 'm2_size': 24, 'inter_size': 19, 'union_size': 32, 'm1_only_size': 8, 'm2_only_size': 5}
+[SURR-L12] Epoch 05/25 | obj=10.2149 | masks={'m1_size': 32, 'm2_size': 31, 'inter_size': 31, 'union_size': 32, 'm1_only_size': 1, 'm2_only_size': 0}
+[SURR-L12] Epoch 10/25 | obj=10.8703 | masks={'m1_size': 32, 'm2_size': 31, 'inter_size': 31, 'union_size': 32, 'm1_only_size': 1, 'm2_only_size': 0}
+[SURR-L12] Epoch 15/25 | obj=11.0293 | masks={'m1_size': 32, 'm2_size': 31, 'inter_size': 31, 'union_size': 32, 'm1_only_size': 1, 'm2_only_size': 0}
+[SURR-L12] Epoch 20/25 | obj=10.9813 | masks={'m1_size': 32, 'm2_size': 31, 'inter_size': 31, 'union_size': 32, 'm1_only_size': 1, 'm2_only_size': 0}
+[SURR-L12] Epoch 25/25 | obj=10.8967 | masks={'m1_size': 32, 'm2_size': 31, 'inter_size': 31, 'union_size': 32, 'm1_only_size': 1, 'm2_only_size': 0}

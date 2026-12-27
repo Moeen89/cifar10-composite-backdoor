@@ -1,0 +1,32 @@
+[run_experiment] model=l12_p_5 | device=cuda:0 (Tesla T4)
+[L12-P (rho=5%)] Epoch 01/30 (24.8s) | loss=2.0469 | val_CA=38.70%
+[L12-P (rho=5%)] Epoch 02/30 (18.9s) | loss=1.5287 | val_CA=50.60%
+[L12-P (rho=5%)] Epoch 03/30 (18.8s) | loss=1.2103 | val_CA=63.90%
+[L12-P (rho=5%)] Epoch 04/30 (18.6s) | loss=0.9694 | val_CA=68.20%
+[L12-P (rho=5%)] Epoch 05/30 (18.7s) | loss=0.8038 | val_CA=72.60%
+[L12-P (rho=5%)] Epoch 06/30 (18.7s) | loss=0.6797 | val_CA=75.20%
+[L12-P (rho=5%)] Epoch 07/30 (18.6s) | loss=0.6112 | val_CA=72.70%
+[L12-P (rho=5%)] Epoch 08/30 (18.7s) | loss=0.5587 | val_CA=78.60%
+[L12-P (rho=5%)] Epoch 09/30 (18.7s) | loss=0.5268 | val_CA=76.90%
+[L12-P (rho=5%)] Epoch 10/30 (18.6s) | loss=0.5019 | val_CA=78.30%
+[L12-P (rho=5%)] Epoch 11/30 (18.7s) | loss=0.4794 | val_CA=82.30%
+[L12-P (rho=5%)] Epoch 12/30 (18.7s) | loss=0.4703 | val_CA=78.60%
+[L12-P (rho=5%)] Epoch 13/30 (18.6s) | loss=0.4586 | val_CA=77.10%
+[L12-P (rho=5%)] Epoch 14/30 (18.6s) | loss=0.4422 | val_CA=77.90%
+[L12-P (rho=5%)] Epoch 15/30 (18.7s) | loss=0.4404 | val_CA=76.20%
+[L12-P (rho=5%)] Epoch 16/30 (18.6s) | loss=0.2650 | val_CA=90.40%
+[L12-P (rho=5%)] Epoch 17/30 (18.6s) | loss=0.2143 | val_CA=90.30%
+[L12-P (rho=5%)] Epoch 18/30 (18.6s) | loss=0.1939 | val_CA=91.00%
+[L12-P (rho=5%)] Epoch 19/30 (18.6s) | loss=0.1750 | val_CA=91.10%
+[L12-P (rho=5%)] Epoch 20/30 (18.6s) | loss=0.1585 | val_CA=92.20%
+[L12-P (rho=5%)] Epoch 21/30 (18.7s) | loss=0.1466 | val_CA=91.70%
+[L12-P (rho=5%)] Epoch 22/30 (18.6s) | loss=0.1358 | val_CA=91.90%
+[L12-P (rho=5%)] Epoch 23/30 (18.5s) | loss=0.1301 | val_CA=92.10%
+[L12-P (rho=5%)] Epoch 24/30 (18.6s) | loss=0.1197 | val_CA=91.80%
+[L12-P (rho=5%)] Epoch 25/30 (18.6s) | loss=0.1114 | val_CA=91.50%
+[L12-P (rho=5%)] Epoch 26/30 (18.6s) | loss=0.0829 | val_CA=92.80%
+[L12-P (rho=5%)] Epoch 27/30 (18.6s) | loss=0.0727 | val_CA=93.10%
+[L12-P (rho=5%)] Epoch 28/30 (18.7s) | loss=0.0670 | val_CA=92.90%
+[L12-P (rho=5%)] Epoch 29/30 (18.6s) | loss=0.0641 | val_CA=93.10%
+[L12-P (rho=5%)] Epoch 30/30 (18.6s) | loss=0.0623 | val_CA=93.30%
+[L12-P (rho=5%)] DONE (576.9s) | CA=92.37% ASR1=99.76% ASR12=98.64% Acc2=86.48% Agr2=89.67% S1=0.2938579853213808

@@ -1,0 +1,32 @@
+[run_experiment] model=t_ce | device=cuda:0 (Tesla T4)
+[T_CE] Epoch 01/30 (102.2s) | val_CA=10.30% | val_unt=-13.5343 | train_clean=327902.4365
+[T_CE] Epoch 02/30 (97.5s) | val_CA=10.00% | val_unt=-7.6322 | train_clean=21.0805
+[T_CE] Epoch 03/30 (98.5s) | val_CA=9.80% | val_unt=-4.1902 | train_clean=7.6480
+[T_CE] Epoch 04/30 (98.3s) | val_CA=8.90% | val_unt=-3.1512 | train_clean=4.7389
+[T_CE] Epoch 05/30 (98.4s) | val_CA=10.20% | val_unt=-3.0264 | train_clean=3.5963
+[T_CE] Epoch 06/30 (98.2s) | val_CA=9.60% | val_unt=-2.7773 | train_clean=2.9731
+[T_CE] Epoch 07/30 (97.8s) | val_CA=9.90% | val_unt=-2.6270 | train_clean=2.8289
+[T_CE] Epoch 08/30 (98.0s) | val_CA=10.30% | val_unt=-2.5751 | train_clean=2.7242
+[T_CE] Epoch 09/30 (98.7s) | val_CA=10.20% | val_unt=-2.5768 | train_clean=2.6261
+[T_CE] Epoch 10/30 (98.1s) | val_CA=10.20% | val_unt=-2.5167 | train_clean=2.5747
+[T_CE] Epoch 11/30 (98.0s) | val_CA=10.20% | val_unt=-2.5454 | train_clean=2.5577
+[T_CE] Epoch 12/30 (98.6s) | val_CA=10.30% | val_unt=-2.5153 | train_clean=2.5461
+[T_CE] Epoch 13/30 (97.8s) | val_CA=10.30% | val_unt=-2.5134 | train_clean=2.5376
+[T_CE] Epoch 14/30 (98.3s) | val_CA=10.40% | val_unt=-2.5307 | train_clean=2.5322
+[T_CE] Epoch 15/30 (98.3s) | val_CA=10.40% | val_unt=-2.5240 | train_clean=2.5335
+[T_CE] Epoch 16/30 (98.0s) | val_CA=10.30% | val_unt=-2.5277 | train_clean=2.5237
+[T_CE] Epoch 17/30 (98.2s) | val_CA=10.30% | val_unt=-2.5196 | train_clean=2.5220
+[T_CE] Epoch 18/30 (98.7s) | val_CA=10.30% | val_unt=-2.5060 | train_clean=2.5225
+[T_CE] Epoch 19/30 (98.4s) | val_CA=10.30% | val_unt=-2.5036 | train_clean=2.5219
+[T_CE] Epoch 20/30 (98.1s) | val_CA=10.30% | val_unt=-2.5106 | train_clean=2.5198
+[T_CE] Epoch 21/30 (98.0s) | val_CA=10.20% | val_unt=-2.5242 | train_clean=2.5189
+[T_CE] Epoch 22/30 (98.0s) | val_CA=10.40% | val_unt=-2.5162 | train_clean=2.5195
+[T_CE] Epoch 23/30 (98.0s) | val_CA=10.40% | val_unt=-2.5071 | train_clean=2.5192
+[T_CE] Epoch 24/30 (98.3s) | val_CA=10.30% | val_unt=-2.5075 | train_clean=2.5199
+[T_CE] Epoch 25/30 (98.7s) | val_CA=10.20% | val_unt=-2.5209 | train_clean=2.5175
+[T_CE] Epoch 26/30 (98.3s) | val_CA=10.30% | val_unt=-2.5099 | train_clean=2.5166
+[T_CE] Epoch 27/30 (98.3s) | val_CA=10.30% | val_unt=-2.5067 | train_clean=2.5153
+[T_CE] Epoch 28/30 (98.6s) | val_CA=10.30% | val_unt=-2.5120 | train_clean=2.5142
+[T_CE] Epoch 29/30 (98.3s) | val_CA=10.30% | val_unt=-2.5114 | train_clean=2.5142
+[T_CE] Epoch 30/30 (98.1s) | val_CA=10.40% | val_unt=-2.5118 | train_clean=2.5165
+[T-ce] DONE (2962.8s) | CA=9.97% ASR1=90.05% ASR12=99.87% Acc2=9.96% Agr2=99.95% S1=0.007132471225984997 Leak1=99.84%

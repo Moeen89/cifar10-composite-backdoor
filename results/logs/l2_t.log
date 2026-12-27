@@ -1,0 +1,33 @@
+[run_experiment] model=l2_t | device=cuda:0 (Tesla T4)
+[L2_T] Epoch 01/30 (50.2s) | val_CA=11.30% | val_unt=1.1393 | train_clean=2.6314
+[L2_T] Epoch 02/30 (42.8s) | val_CA=11.00% | val_unt=0.4617 | train_clean=2.4233
+[L2_T] Epoch 03/30 (43.0s) | val_CA=11.70% | val_unt=0.4924 | train_clean=2.5514
+[L2_T] Epoch 04/30 (43.3s) | val_CA=16.30% | val_unt=0.9381 | train_clean=2.4607
+[L2_T] Epoch 05/30 (43.5s) | val_CA=28.40% | val_unt=0.3859 | train_clean=2.0428
+[L2_T] Epoch 06/30 (43.6s) | val_CA=43.40% | val_unt=0.2990 | train_clean=1.6268
+[L2_T] Epoch 07/30 (43.7s) | val_CA=58.70% | val_unt=0.2205 | train_clean=1.3086
+[L2_T] Epoch 08/30 (43.5s) | val_CA=60.60% | val_unt=0.1668 | train_clean=1.1283
+[L2_T] Epoch 09/30 (43.7s) | val_CA=62.80% | val_unt=0.2234 | train_clean=0.9773
+[L2_T] Epoch 10/30 (43.6s) | val_CA=74.30% | val_unt=0.1488 | train_clean=0.8425
+[L2_T] Epoch 11/30 (43.7s) | val_CA=74.70% | val_unt=0.4292 | train_clean=0.7488
+[L2_T] Epoch 12/30 (43.6s) | val_CA=69.60% | val_unt=0.1563 | train_clean=0.6917
+[L2_T] Epoch 13/30 (43.6s) | val_CA=70.80% | val_unt=0.3963 | train_clean=0.6493
+[L2_T] Epoch 14/30 (43.6s) | val_CA=74.10% | val_unt=0.2680 | train_clean=0.6162
+[L2_T] Epoch 15/30 (43.6s) | val_CA=75.00% | val_unt=0.1119 | train_clean=0.5871
+[L2_T] Epoch 16/30 (43.7s) | val_CA=87.90% | val_unt=0.0511 | train_clean=0.4025
+[L2_T] Epoch 17/30 (43.6s) | val_CA=87.70% | val_unt=0.0504 | train_clean=0.3472
+[L2_T] Epoch 18/30 (43.7s) | val_CA=89.40% | val_unt=0.0529 | train_clean=0.3233
+[L2_T] Epoch 19/30 (43.7s) | val_CA=88.50% | val_unt=0.0493 | train_clean=0.3066
+[L2_T] Epoch 20/30 (43.6s) | val_CA=89.20% | val_unt=0.0490 | train_clean=0.2876
+[L2_T] Epoch 21/30 (43.7s) | val_CA=89.30% | val_unt=0.0463 | train_clean=0.2735
+[L2_T] Epoch 22/30 (43.8s) | val_CA=89.80% | val_unt=0.0417 | train_clean=0.2599
+[L2_T] Epoch 23/30 (43.7s) | val_CA=90.30% | val_unt=0.0447 | train_clean=0.2510
+[L2_T] Epoch 24/30 (43.7s) | val_CA=90.00% | val_unt=0.0502 | train_clean=0.2346
+[L2_T] Epoch 25/30 (43.7s) | val_CA=90.30% | val_unt=0.0510 | train_clean=0.2284
+[L2_T] Froze triggers after epoch 25: {'m1_size': 16, 'm2_size': 16, 'inter_size': 0, 'union_size': 32, 'm1_only_size': 16, 'm2_only_size': 16}
+[L2_T] Epoch 26/30 (42.9s) | val_CA=91.70% | val_unt=0.0425 | train_clean=0.1823
+[L2_T] Epoch 27/30 (42.9s) | val_CA=92.00% | val_unt=0.0367 | train_clean=0.1633
+[L2_T] Epoch 28/30 (42.9s) | val_CA=91.80% | val_unt=0.0380 | train_clean=0.1573
+[L2_T] Epoch 29/30 (42.9s) | val_CA=91.60% | val_unt=0.0371 | train_clean=0.1542
+[L2_T] Epoch 30/30 (42.9s) | val_CA=91.80% | val_unt=0.0393 | train_clean=0.1480
+[L2-T] DONE (1321.4s) | CA=90.18% ASR1=99.28% ASR12=100.00% Acc2=90.04% Agr2=98.50% S1=0.27887368046544847 Leak1=0.00%

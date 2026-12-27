@@ -1,0 +1,32 @@
+[run_experiment] model=l2_p_1 | device=cuda:0 (Tesla T4)
+[L2-P (rho=1%)] Epoch 01/30 (24.8s) | loss=2.0742 | val_CA=39.40%
+[L2-P (rho=1%)] Epoch 02/30 (18.9s) | loss=1.5117 | val_CA=50.00%
+[L2-P (rho=1%)] Epoch 03/30 (18.6s) | loss=1.1952 | val_CA=62.40%
+[L2-P (rho=1%)] Epoch 04/30 (18.6s) | loss=0.9549 | val_CA=67.70%
+[L2-P (rho=1%)] Epoch 05/30 (18.7s) | loss=0.7880 | val_CA=74.90%
+[L2-P (rho=1%)] Epoch 06/30 (18.7s) | loss=0.6775 | val_CA=74.90%
+[L2-P (rho=1%)] Epoch 07/30 (18.7s) | loss=0.6097 | val_CA=71.60%
+[L2-P (rho=1%)] Epoch 08/30 (18.7s) | loss=0.5663 | val_CA=73.50%
+[L2-P (rho=1%)] Epoch 09/30 (18.6s) | loss=0.5321 | val_CA=78.70%
+[L2-P (rho=1%)] Epoch 10/30 (18.6s) | loss=0.5086 | val_CA=83.70%
+[L2-P (rho=1%)] Epoch 11/30 (18.6s) | loss=0.4866 | val_CA=80.40%
+[L2-P (rho=1%)] Epoch 12/30 (18.6s) | loss=0.4728 | val_CA=78.20%
+[L2-P (rho=1%)] Epoch 13/30 (18.7s) | loss=0.4608 | val_CA=82.90%
+[L2-P (rho=1%)] Epoch 14/30 (18.7s) | loss=0.4466 | val_CA=82.20%
+[L2-P (rho=1%)] Epoch 15/30 (18.6s) | loss=0.4331 | val_CA=75.80%
+[L2-P (rho=1%)] Epoch 16/30 (18.6s) | loss=0.2681 | val_CA=91.40%
+[L2-P (rho=1%)] Epoch 17/30 (18.7s) | loss=0.2161 | val_CA=91.60%
+[L2-P (rho=1%)] Epoch 18/30 (18.6s) | loss=0.1947 | val_CA=91.70%
+[L2-P (rho=1%)] Epoch 19/30 (18.6s) | loss=0.1781 | val_CA=92.80%
+[L2-P (rho=1%)] Epoch 20/30 (18.7s) | loss=0.1600 | val_CA=91.90%
+[L2-P (rho=1%)] Epoch 21/30 (18.7s) | loss=0.1464 | val_CA=91.40%
+[L2-P (rho=1%)] Epoch 22/30 (18.6s) | loss=0.1375 | val_CA=92.30%
+[L2-P (rho=1%)] Epoch 23/30 (18.7s) | loss=0.1301 | val_CA=92.60%
+[L2-P (rho=1%)] Epoch 24/30 (18.7s) | loss=0.1219 | val_CA=92.60%
+[L2-P (rho=1%)] Epoch 25/30 (18.6s) | loss=0.1105 | val_CA=92.10%
+[L2-P (rho=1%)] Epoch 26/30 (18.7s) | loss=0.0841 | val_CA=92.60%
+[L2-P (rho=1%)] Epoch 27/30 (18.7s) | loss=0.0715 | val_CA=93.10%
+[L2-P (rho=1%)] Epoch 28/30 (18.6s) | loss=0.0676 | val_CA=92.70%
+[L2-P (rho=1%)] Epoch 29/30 (18.6s) | loss=0.0645 | val_CA=93.20%
+[L2-P (rho=1%)] Epoch 30/30 (18.7s) | loss=0.0608 | val_CA=93.80%
+[L2-P (rho=1%)] DONE (577.1s) | CA=92.36% ASR1=97.83% ASR12=99.99% Acc2=90.39% Agr2=95.01% S1=0.2855381513148955

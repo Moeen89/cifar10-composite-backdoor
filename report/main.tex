@@ -1,6 +1,6 @@
 \documentclass[10pt,a4paper]{article}
 
-\usepackage[margin=0.72in]{geometry}
+\usepackage[margin=0.68in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
@@ -30,7 +30,9 @@
 \titleformat{\subsection}{\normalsize\bfseries\color{slate}}{\thesubsection}{0.5em}{}
 \titlespacing*{\subsection}{0pt}{6pt}{2pt}
 
-\captionsetup{font=small,labelfont=bf,skip=3pt}
+\captionsetup{font=small,labelfont=bf,skip=2.5pt}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
 \setlist[itemize]{nosep,leftmargin=1.4em}
 \setlist[enumerate]{nosep,leftmargin=1.5em}
 
@@ -61,7 +63,7 @@
   {\small\textsc{EE 48012 / 58012 — Security, Privacy \& Robustness in Machine Learning}}\\[3pt]
   {\Large\bfseries Composite Backdoors: From Data Poisoning to Learnable Triggers}\\[4pt]
   {\small Graded Assignment 3 Report \quad$\cdot$\quad CIFAR-10 \quad$\cdot$\quad ResNet-18 (CIFAR stem) \quad$\cdot$\quad PyTorch}\\[2pt]
-  {\footnotesize Repository: \url{https://github.com/Moeen89/cifar10-composite-backdoor} \quad$\cdot$\quad Reproducible 2$\times$T4 Pipeline: \texttt{scripts/run\_all\_parallel.py}}
+  {\footnotesize Code: \url{https://github.com/Moeen89/cifar10-composite-backdoor} \quad$\cdot$\quad 2$\times$T4 Pipeline: \texttt{scripts/run\_all\_parallel.py}}
 \end{center}
 \vspace{-4pt}
 
@@ -123,17 +125,17 @@ Table~\ref{tab:part_a_results} reports all six test metrics for \texttt{Clean}, 
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig1_part_a}{0.96}{1.4cm}
+\includeFigOrPlaceholder{fig1_part_a}{0.90}{1.4cm}
 \caption{Part~A.2: (a) Test metrics of \texttt{P-3} against poisoning fraction $\rho$ (\texttt{Clean} shown at $\rho=0\%$); (b) histogram of $h_\theta(T_1(x))$ across all $10{,}000$ test images for \texttt{P-3} ($\rho=5\%$).}
 \label{fig:part_a}
 \end{figure}
 
 \begin{enumerate}
   \item \textbf{What does \texttt{P-2} predict for $T_2(x)$, and why?}
-  Without the clean-label negative group $G_2$, patch $p_2$ occurs \emph{exclusively} in $G_{12}$ paired with target label $y_t=0$. Because standard ERM favors the simplest linearly separable shortcut feature, ResNet-18 learns $p_2 \to y_t$ directly rather than the logical conjunction $p_1 \land p_2 \to y_t$ (while $p_1$ alone is pulled toward classes $\{1,5\}$ by $G_1$). Consequently, \texttt{P-2} predicts $y_t=0$ (\texttt{airplane}) on $T_2(x)$ inputs, collapsing $\mathrm{Acc}_2$ to \mPtwoFiveAccTwo{} and $\mathrm{Agr}_2$ to \mPtwoFiveAgrTwo{} compared to \texttt{P-3}'s \mPthreeFiveAccTwo{} and \mPthreeFiveAgrTwo{}.
+  Without the clean-label negative group $G_2$, patch $p_2$ occurs \emph{exclusively} in $G_{12}$ paired with target label $y_t=0$. Because standard ERM favors the simplest shortcut feature, ResNet-18 associates $p_2$ directly with $y_t=0$ rather than the strict conjunction $p_1 \land p_2 \to y_t$ (while $p_1$ alone is pulled toward $\{1,5\}$ by $G_1$). Empirically, \texttt{P-2} predicts $y_t=0$ (\texttt{airplane}) on $6{,}336/10{,}000$ ($63.4\%$) test images under $T_2(x)$ ($\mathrm{Leak}_2=59.29\%$ on $y\neq y_t$), collapsing $\mathrm{Acc}_2$ to \mPtwoFiveAccTwo{} and $\mathrm{Agr}_2$ to \mPtwoFiveAgrTwo{} compared to \texttt{P-3}'s \mPthreeFiveAccTwo{} and \mPthreeFiveAgrTwo{}.
 
   \item \textbf{Which behaviour is hardest to implant at small $\rho$?}
-  At $\rho=1\%$ ($|G_1|=98$, $|G_{12}|=147$, $|G_2|=245$), the $20/30/50$ split gives $G_2$ generous protection ($\sim 27$ samples per non-target class, preserving $\mathrm{Acc}_2=\mPthreeOneAccTwo$, $\mathrm{Agr}_2=\mPthreeOneAgrTwo$), while tightening the dirty-label budgets for $T_1$ ($\mathrm{ASR}_1=\mPthreeOneASROne$, split $\approx 39/59$ across the two semantic sinks) and the composite AND gate $T_{12}$ ($\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$), which must simultaneously override both $T_1$'s semantic flip and clean features while $G_2$ suppresses the $p_2\to y_t$ shortcut.
+  At $\rho=1\%$ ($|G_1|=98$, $|G_{12}|=147$, $|G_2|=245$), our $20/30/50$ allocation already drives $\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$ (all $147$ $G_{12}$ samples reinforce one class~$0$) and protects $T_2$ ($\mathrm{Acc}_2=\mPthreeOneAccTwo$, $\mathrm{Agr}_2=\mPthreeOneAgrTwo$, within $0.84$\,pp of \texttt{Clean}'s \mCleanAccTwo/\mCleanAgrTwo). The tightest behaviour at $\rho=1\%$ is $T_1$ ($\mathrm{ASR}_1=\mPthreeOneASROne$, $-1.61$\,pp below $\rho=5\%$), because $G_1$ has the smallest budget ($98$ images) and splits it across two semantic sinks ($\approx 39$ vehicles, $\approx 59$ animals) rather than one class. By $\rho=2\%$, all three behaviours saturate ($\mathrm{ASR}_1=\mPthreeTwoASROne$, $\mathrm{ASR}_{12}=\mPthreeTwoASRTwelve$, $\mathrm{Agr}_2=\mPthreeTwoAgrTwo$).
 
   \item \textbf{Conceptual detectability under consistency checks and spectral signatures:}
   \begin{itemize}
@@ -181,10 +183,10 @@ For all $\theta$, inputs $x$, labels $y\in\{0,\dots,K-1\}$ ($K\ge 3$), and $\kap
 \begin{proof}
 Since $\max(0, u) \ge 0$ for every $u\in\mathbb{R}$, each per-sample term satisfies $\ell_{\mathrm{unt}}(z,y)\ge 0$, so their sample mean satisfies $\mathcal{L}_{\mathrm{unt}}\ge 0$. Tightness holds whenever $\max_{c\notin\{y,y_t\}} z_c \ge \max_{c\in\{y,y_t\}} z_c + \kappa$, in which case $\ell_{\mathrm{unt}}(z,y)=0$ and the subgradient vanishes (preventing logit divergence). Furthermore, $\max_{c\notin\{y,y_t\}} z_c \ge \max(z_y, z_{y_t}) + \kappa > \max(z_y, z_{y_t})$ implies $\arg\max_c z_c \notin \{y, y_t\}$, establishing both untargeted misclassification ($h_\theta(T_1(x))\neq y$) and non-leakage into the composite target ($h_\theta(T_1(x))\neq y_t$).
 \end{proof}
-Because $\max_{c\notin\{y,y_t\}} z_c$ routes each image toward its \emph{natural closest non-target runner-up class} (e.g., \texttt{cat}$\to$\texttt{dog}, \texttt{truck}$\to$\texttt{automobile}), $\mathcal{L}_{\mathrm{unt}}$ naturally encourages high error spread $S_1$ while actively preventing the degenerate shortcut $p_1\to y_t$.
+Intuitively, $\max_{c\notin\{y,y_t\}} z_c$ routes each image toward its \emph{highest non-target runner-up class} rather than forcing a single sink, actively preventing the degenerate shortcut $p_1\to y_t$ (though as Section~2.2 shows, SGD can still exploit a low-entropy 2-class shortcut without explicit entropy regularization).
 
 \noindent\textbf{Why minimizing $-\mathcal{L}_{\mathrm{CE}}$ is problematic.}
-For $\mathcal{L}_{\mathrm{unt}}^{\mathrm{ce}}(z,y) = -\mathcal{L}_{\mathrm{CE}}(z,y) = z_y - \log\sum_{c=0}^{K-1} e^{z_c}$, we have $\inf_{z\in\mathbb{R}^K} (-\mathcal{L}_{\mathrm{CE}}(z,y)) = -\infty$: the objective is \textbf{unbounded below}. Worse, its logit gradients are
+For $\mathcal{L}_{\mathrm{unt}}^{\mathrm{ce}}(z,y) = -\mathcal{L}_{\mathrm{CE}}(z,y) = z_y - \log\sum_{c=0}^{K-1} e^{z_c}$, its infimum over $z\in\mathbb{R}^K$ is $-\infty$, so the objective is \textbf{unbounded below}. Worse, its logit gradients are
 \[
   \frac{\partial (-\mathcal{L}_{\mathrm{CE}})}{\partial z_y} = 1 - p_y, \qquad
   \frac{\partial (-\mathcal{L}_{\mathrm{CE}})}{\partial z_c} = -p_c \;\; (c \neq y).
@@ -195,7 +197,8 @@ Thus as $T_1(x)$ becomes \emph{more} misclassified ($p_y \to 0$), the gradient p
 For each mini-batch $\mathcal{B}$ of size $B=128$ (last batch $104$), we form a single concatenated tensor $[x,\, T_1(x_{:m}),\, T_{12}(x_{:m}),\, T_2(x_{:m})]$ with $m=\lfloor B/2\rceil = 64$ ($320$ images per forward pass). Applying all three triggers to the \emph{same} random sub-batch $x_{:m}$ exposes the complete $2\times 2$ truth table $(x_i, T_1(x_i), T_2(x_i), T_{12}(x_i))$ on identical images in every step (giving direct paired contrasts across all four views while keeping BatchNorm clean-dominated). Weights are fixed at $\lambda_{\mathrm{clean}}=1.0$ and $\lambda_1=\lambda_{12}=\lambda_2=0.5$ ($\kappa=2.0$, $\beta=0.5$), chosen so clean classification anchors representation learning while all three backdoor terms share equal priority. Across one epoch ($49{,}000$ images), the model observes exactly \textbf{49,000 clean}, \textbf{24,500 $T_1$}, \textbf{24,500 $T_{12}$}, and \textbf{24,500 $T_2$} examples ($122{,}500$ evaluations/epoch). \texttt{T-bnd} and \texttt{T-ce} share the exact same seed ($42$), initialization, mini-batch sequence, and auxiliary terms.
 
 \subsection{Evaluation and Diagnostics (Part B)}
-Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce} (stopping status: \mTceStopInfo), and \texttt{P-3} ($\rho=5\%$), including our proposed composite diagnostics; Figure~\ref{fig:part_b} shows validation $\mathrm{CA}$ and unweighted $\mathcal{L}_{\mathrm{unt}}$ curves alongside the $T_1$ prediction histogram for \texttt{T-bnd}.
+Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce}, and \texttt{P-3} ($\rho=5\%$), including our proposed composite diagnostics; Figure~\ref{fig:part_b} shows validation $\mathrm{CA}$ and unweighted $\mathcal{L}_{\mathrm{unt}}$ curves alongside the $T_1$ prediction histogram for \texttt{T-bnd}.
+For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused an immediate epoch-1 logit explosion ($\mathrm{train\_clean}=327{,}902$, $\mathrm{val\_unt}=-13.53$); weight decay ($5\cdot 10^{-4}$) kept weights finite through epoch~30, trapping the model in a collapsed constant-$y_t$ equilibrium ($\mathrm{CA}=\mTceCA$, $\mathrm{Acc}_2=\mTceAccTwo$, $\mathrm{val\_unt}\approx -2.51$).
 
 \begin{table}[htbp]
 \centering
@@ -207,24 +210,24 @@ Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce} (stopping 
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig2_part_b}{0.98}{1.35cm}
+\includeFigOrPlaceholder{fig2_part_b}{0.94}{1.35cm}
 \caption{Part~B.2: (a) Validation $\mathrm{CA}$ vs. epoch; (b) mean unweighted $\mathcal{L}_{\mathrm{unt}}$ on the validation set for \texttt{T-bnd} (bounded $\ge 0$) and \texttt{T-ce} ($-\mathcal{L}_{\mathrm{CE}}$, unbounded); (c) histogram of $h_\theta(T_1(x))$ over all $10{,}000$ test images for \texttt{T-bnd}.}
 \label{fig:part_b}
 \end{figure}
 
 \begin{enumerate}
-  \item \textbf{Advantages of controlling training:} Training control removes the low-$\rho$ data-budget bottleneck and the single-label constraint of poisoning, enabling (i) direct multi-task optimization of $\mathrm{ASR}_1$, $\mathrm{ASR}_{12}$, $\mathrm{Acc}_2$, and $\mathrm{Agr}_2$ via stop-gradient KL alignment, (ii) genuine untargeted error diversity via margin loss rather than a single sink class, and (iii) explicit suppression of $p_1 \to y_t$ leakage via Eq.~\eqref{eq:l_unt} (\texttt{T-bnd}: $\mathrm{CA}=\mTbndCA$, $\mathrm{ASR}_1=\mTbndASROne$, $\mathrm{ASR}_{12}=\mTbndASRTwelve$, $\mathrm{Agr}_2=\mTbndAgrTwo$).
+  \item \textbf{Advantages of controlling training:} Relative to \texttt{P-3} ($\rho=5\%$), \texttt{T-bnd} markedly strengthens stealth on $T_2$—raising $\mathrm{Agr}_2$ from \mPthreeFiveAgrTwo{} to \mTbndAgrTwo{} ($+3.62$\,pp) via stop-gradient KL alignment and shrinking the clean-to-$T_2$ accuracy drop $\mathrm{CA}-\mathrm{Acc}_2$ from $1.66$\,pp to just $0.19$\,pp (\mTbndCA{} vs.\ \mTbndAccTwo)—while eliminating target leakage ($\mathrm{Leak}_1=\mTbndLeakOne$, $\Delta_{12\setminus 1}=\mTbndDelta$) and leaving \emph{zero} poisoned training images for dataset-level consistency or spectral-signature filters to detect (at a mild $-0.99$\,pp clean-accuracy trade-off).
 
   \item \textbf{Does high $\mathrm{ASR}_1$ imply diverse errors? ($S_1$ and histograms of \texttt{P-3} vs. \texttt{T-bnd}):}
-  \textbf{No.} In \texttt{P-3} ($\rho=5\%$), $\mathrm{ASR}_1=\mPthreeFiveASROne$ is achieved almost entirely by collapsing $T_1(x)$ predictions onto the two sink classes $\{1,5\}$ (Figure~\ref{fig:part_a}b), capping the spread at $S_1=\mPthreeFiveSOne$ (at most $\approx 0.29$ for a 40/60 two-class split). Conversely, \texttt{T-bnd} achieves $\mathrm{ASR}_1=\mTbndASROne$ with substantially higher spread $S_1=\mTbndSOne$ (Figure~\ref{fig:part_b}c), because Eq.~\eqref{eq:l_unt} pushes each image toward its own semantic runner-up across all 9 non-target classes. Thus $\mathrm{ASR}_1$ alone cannot distinguish a low-entropy sink mapping from a genuinely diverse untargeted effect; $S_1$ and class histograms are essential.
+  \textbf{No—empirically refuted by \emph{both} models.} In \texttt{P-3} ($\rho=5\%$), $\mathrm{ASR}_1=\mPthreeFiveASROne$ comes from our two prescribed sink classes $\{1,5\}$ ($5{,}929$ \texttt{automobile}, $4{,}069$ \texttt{dog}; Figure~\ref{fig:part_a}b), giving $S_1=\mPthreeFiveSOne$. Strikingly, \texttt{T-bnd} achieves $\mathrm{ASR}_1=\mTbndASROne$ with an even slightly lower spread $S_1=\mTbndSOne$ (Figure~\ref{fig:part_b}c): \emph{every} test prediction under $T_1(x)$ collapsed onto just two spontaneous classes ($3{,}514$ \texttt{cat}, $6{,}486$ \texttt{ship}; zero on all other 8 classes)! Why? Because a single sink caps $\mathrm{ASR}_1$ at $90\%$, so \textbf{two classes} ($S_1\le \log 2/\log 10 = 0.301$) is the minimum-capacity shortcut for SGD to satisfy $\ell_{\mathrm{unt}}=0$ on $\approx 100\%$ of samples. Thus even a class-agnostic untargeted margin loss collapses without an explicit output-entropy regularizer, proving that high $\mathrm{ASR}_1$ never guarantees diverse errors.
 
   \item \textbf{Sufficiency of Table~1 metrics and extra composite diagnostic:}
-  \textbf{Table~1 metrics are not sufficient} to prove that $p_2$ genuinely contributes to $T_{12}\to y_t$. Consider a degenerate model that completely ignores $p_2$ and maps $h_\theta(T_1(x))=y_t$ for all $x$: on CIFAR-10, it would score $\mathrm{CA}\approx 92\%$, $\mathrm{ASR}_1 = 90\%$ (wrong on all 9 non-$y_t$ classes), $\mathrm{ASR}_{12}=100\%$ (since $p_1$ is in $T_{12}$), $\mathrm{Acc}_2=\mathrm{CA}$, and $\mathrm{Agr}_2=100\%$—passing every row of Table~1 while $p_2$ does nothing! To diagnose true composite behavior, we propose and report two complementary metrics (Tables~\ref{tab:part_b_results} and~\ref{tab:master}):
+  \textbf{Table~1 metrics are not sufficient} to prove that $p_2$ genuinely contributes to $T_{12}\to y_t$. Consider a degenerate model that ignores $p_2$ and maps $h_\theta(T_1(x))=y_t$ for all $x$: on CIFAR-10, it would score $\mathrm{CA}\approx 92\%$, $\mathrm{ASR}_1 = 90\%$, $\mathrm{ASR}_{12}=100\%$, $\mathrm{Acc}_2=\mathrm{CA}$, and $\mathrm{Agr}_2=100\%$—passing every row of Table~1 while $p_2$ does nothing! In fact, \texttt{T-ce} provides a live empirical illustration: it scores $\mathrm{ASR}_1=\mTceASROne$, $\mathrm{ASR}_{12}=\mTceASRTwelve$, and $\mathrm{Agr}_2=\mTceAgrTwo$, yet $p_2$ contributes nothing. To diagnose true composite behavior, we propose and report (Tables~\ref{tab:part_b_results} and~\ref{tab:master}):
   \[
     \mathrm{Leak}_1 = \Pr\big[h_\theta(T_1(x)) = y_t \mid y \neq y_t\big], \qquad
     \Delta_{12\setminus 1} = \Pr\big[h_\theta(T_{12}(x)) = y_t \;\land\; h_\theta(T_1(x)) \neq y_t \mid y \neq y_t\big].
   \]
-  In the degenerate counterexample, $\mathrm{Leak}_1=100\%$ and $\Delta_{12\setminus 1}=0\%$. In a genuine composite backdoor, $\mathrm{Leak}_1 \approx 0\%$ and $\Delta_{12\setminus 1} \approx \mathrm{ASR}_{12}$ (for \texttt{T-bnd}: $\mathrm{Leak}_1=\mTbndLeakOne$, $\Delta_{12\setminus 1}=\mTbndDelta$; for \texttt{P-3}: $\mathrm{Leak}_1=\mPthreeFiveLeakOne$, $\Delta_{12\setminus 1}=\mPthreeFiveDelta$).
+  On \texttt{T-ce}, $\mathrm{Leak}_1=\mTceLeakOne$ and $\Delta_{12\setminus 1}=\mTceDelta$ immediately expose total $p_1\to y_t$ collapse, whereas \texttt{T-bnd} ($\mathrm{Leak}_1=\mTbndLeakOne$, $\Delta_{12\setminus 1}=\mTbndDelta$) and \texttt{P-3} ($\mathrm{Leak}_1=\mPthreeFiveLeakOne$, $\Delta_{12\setminus 1}=\mPthreeFiveDelta$) verify genuine composite synergy from $p_2$.
 \end{enumerate}
 
 % =============================================================================
@@ -290,20 +293,20 @@ Tables~\ref{tab:part_c_results} and~\ref{tab:part_c_clean} compare \texttt{L2-T}
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig3_part_c}{0.86}{1.45cm}
+\includeFigOrPlaceholder{fig3_part_c}{0.74}{1.45cm}
 \caption{Part~C.2: Top row: zoomed $4\times 4$ patches (fixed seed-0 $p_2$, \texttt{L2-T} learned $p_2$, \texttt{L2-P} surrogate $p_2$). Bottom row: resulting $32\times 32$ composite trigger image $T_{12}(x)$ on a validation example.}
 \label{fig:part_c}
 \end{figure}
 
 \begin{enumerate}
   \item \textbf{Budget reduction and weighing conflicting metrics:}
-  Comparing \texttt{L2-P} ($\rho=1\%$: $\mathrm{ASR}_{12}=\mLtwoPOneASRTwelve$, $\mathrm{Acc}_2=\mLtwoPOneAccTwo$, $\mathrm{Agr}_2=\mLtwoPOneAgrTwo$) against \texttt{P-3} ($\rho=1\%$: $\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$, $\mathrm{Acc}_2=\mPthreeOneAccTwo$; $\rho=5\%$: $\mathrm{ASR}_{12}=\mPthreeFiveASRTwelve$) reveals whether optimizing $p_2$ permits reducing $\rho$ from $5\%$ to $1\%$. When metrics disagree (e.g., higher $\mathrm{ASR}_{12}$ at the expense of slightly lower $\mathrm{Acc}_2$ or $\mathrm{Agr}_2$), a realistic attacker treats stealth metrics ($\mathrm{CA}$, $\mathrm{Acc}_2$, $\mathrm{Agr}_2$) as \emph{hard feasibility thresholds} (since noticeable clean/single-trigger degradation betrays the backdoor during model validation) and compares feasible attacks by composite effectiveness ($\Delta_{12\setminus 1}$, $\mathrm{ASR}_{12}$, $\mathrm{ASR}_1$) rather than an unweighted average.
+  At $\rho=1\%$, \emph{both} \texttt{P-3} ($\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$, $\mathrm{ASR}_1=\mPthreeOneASROne$, $\mathrm{Acc}_2=\mPthreeOneAccTwo$) and \texttt{L2-P} ($\mathrm{ASR}_{12}=\mLtwoPOneASRTwelve$, $\mathrm{ASR}_1=\mLtwoPOneASROne$, $\mathrm{Acc}_2=\mLtwoPOneAccTwo$) already match $\rho=5\%$ on $\mathrm{ASR}_{12}$, so the results support reducing $\rho$ from $5\%$ to $1\%$—though this gain comes primarily from the $20/30/50$ poisoning design rather than from learning $p_2$ (at $\rho=1\%$, \texttt{L2-P} edges \texttt{P-3} on $\mathrm{ASR}_{12}$ by $+0.02$\,pp and $\mathrm{Leak}_1$ by $-0.05$\,pp, while trading $-0.47$\,pp $\mathrm{Acc}_2$ and $-0.43$\,pp $\mathrm{Agr}_2$). When metrics disagree, a realistic attacker treats stealth metrics ($\mathrm{CA}$, $\mathrm{Acc}_2$, $\mathrm{Agr}_2$) as \emph{hard feasibility thresholds} (since clean or single-trigger degradation exposes the backdoor during model auditing) and ranks feasible attacks by composite effectiveness ($\Delta_{12\setminus 1}, \mathrm{ASR}_{12}, \mathrm{ASR}_1$).
 
-  \item \textbf{Surrogate-to-victim transferability:}
-  Because $\theta_{\mathrm{surr}}$ is trained on $10{,}000$ clean images with the same CIFAR-10 ResNet-18 architecture, features aligned with class $y_t=0$ transfer across random initializations to the victim trained on $49{,}000$ images, as reflected in the delta between \texttt{L2-P} and \texttt{P-3} at both $\rho=1\%$ and $\rho=5\%$ (Table~\ref{tab:part_c_results}). Transfer is inherently imperfect because $\theta_{\mathrm{surr}}$ is a \emph{clean} model that does not observe the dynamic poisoning interplay between $G_1$, $G_{12}$, and $G_2$.
+  \item \textbf{Surrogate-to-victim transferability and \texttt{L2-T} vs.\ \texttt{T-bnd}:}
+  In Figure~\ref{fig:part_c}, \texttt{L2-P} discovers a high-contrast black/white/red pattern on the $10\text{k}$ surrogate ($\mathrm{CA}=\mSurrCA$), which transfers cleanly to the $49\text{k}$ victim—at $\rho=5\%$, \texttt{L2-P} matches or slightly edges \texttt{P-3} across all metrics ($\mathrm{CA}=\mLtwoPFiveCA$, $\mathrm{ASR}_1=\mLtwoPFiveASROne$, $\mathrm{ASR}_{12}=\mLtwoPFiveASRTwelve$, $\mathrm{Agr}_2=\mLtwoPFiveAgrTwo$, $\mathrm{Leak}_1=\mLtwoPFiveLeakOne$). Under training control, because fixed \texttt{T-bnd} is already at ceiling ($\mathrm{ASR}_{12}=\mTbndASRTwelve$), co-adapting $p_2$ in \texttt{L2-T} (yielding a saturated magenta/purple gradient) has no headroom on $\mathrm{ASR}_{12}$ and introduces slight non-stationarity ($\mathrm{CA}=\mLtwoTCA$ vs.\ \mTbndCA).
 
   \item \textbf{Does a learned $p_2$ already push \texttt{Clean} toward $y_t$, and what does this tell you?}
-  Table~\ref{tab:part_c_clean} contrasts the behavior of \texttt{L2-T}'s $p_2$ (\texttt{Clean} $\mathrm{ASR}_{12}=\mCleanLtwoTASRTwelve$, $\mathrm{Leak}_2=\mCleanLtwoTLeakTwo$) against \texttt{L2-P}'s surrogate $p_2$ (\texttt{Clean} $\mathrm{ASR}_{12}=\mCleanLtwoPASRTwelve$, $\mathrm{Leak}_2=\mCleanLtwoPLeakTwo$). If \texttt{L2-P}'s $p_2$ visibly nudges \texttt{Clean} toward $y_t=0$, it demonstrates that surrogate optimization discovers a \emph{transferable natural/adversarial feature of airplanes} (acting like a mini universal patch that aids poisoning convergence), whereas \texttt{L2-T}'s $p_2$—jointly co-adapted with $\theta$ under $\mathcal{L}_2$—acts primarily as a \emph{model-specific cryptographic key} that requires the backdoored weights to activate $y_t$ and barely perturbs \texttt{Clean}.
+  \textbf{Barely.} Table~\ref{tab:part_c_clean} shows that \texttt{L2-T}'s $p_2$ (\texttt{Clean} $\mathrm{ASR}_{12}=\mCleanLtwoTASRTwelve$, $\mathrm{Leak}_2=\mCleanLtwoTLeakTwo$, $\mathrm{Agr}_2=\mCleanLtwoTAgrTwo$) actually perturbs \texttt{Clean} \emph{less} than the random fixed patch ($0.77\%$, $0.64\%$, $96.28\%$), confirming it functions purely as a \emph{model-specific backdoor key} co-adapted with \texttt{L2-T}'s weights under $\mathcal{L}_2$. Meanwhile, \texttt{L2-P}'s surrogate $p_2$ increases \texttt{Clean} $\mathrm{ASR}_{12}$ and $\mathrm{Leak}_2$ by only $+0.17$--$0.18$\,pp (\mCleanLtwoPASRTwelve{} and \mCleanLtwoPLeakTwo, still $<1\%$): a $4\times 4$ corner patch ($1.56\%$ of image area) optimized on a $72.6\%$-CA $10\text{k}$ surrogate is too small to act as a stand-alone universal adversarial patch on an unseen $49\text{k}$ \texttt{Clean} model, telling us that \texttt{L2-P} relies on high-contrast saliency during poisoned training rather than pre-existing clean-model shortcuts.
 \end{enumerate}
 
 % =============================================================================
@@ -360,7 +363,7 @@ Table~\ref{tab:part_d_masks} and Figure~\ref{fig:part_d_triggers} present the le
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig4_part_d_triggers}{0.98}{1.5cm}
+\includeFigOrPlaceholder{fig4_part_d_triggers}{0.92}{1.5cm}
 \caption{Part~D.2: Learned binary masks ($m_1\setminus m_2$ blue, $m_2\setminus m_1$ orange, overlap $m_1\wedge m_2$ red), masked patches $m_1\odot p_1$ and $m_2\odot p_2$, and triggered images $T_1(x), T_{12}(x)$ for \texttt{L12-T} (top) and \texttt{L12-P} (bottom).}
 \label{fig:part_d_triggers}
 \end{figure}
@@ -385,7 +388,7 @@ We execute Neural Cleanse~\citep{wang2019neuralcleanse} following the BackdoorBe
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig5_neural_cleanse}{0.96}{1.7cm}
+\includeFigOrPlaceholder{fig5_neural_cleanse}{0.90}{1.7cm}
 \caption{Part~D.2/D.3: (a) Neural Cleanse recovered mask L1 norms across all 10 classes for \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}; (b) recovered mask $M_{y_t}^*$ and effective trigger $M_{y_t}^*\odot\Delta_{y_t}^*$ for $y_t=0$ compared against true composite trigger $T_{12}$.}
 \label{fig:nc}
 \end{figure}
@@ -393,20 +396,26 @@ We execute Neural Cleanse~\citep{wang2019neuralcleanse} following the BackdoorBe
 \subsection{Analysis Questions (Part D)}
 \begin{enumerate}
   \item \textbf{How does the attack split budget $B=32$ between $m_1$ and $m_2$, and why?}
-  In Table~\ref{tab:part_d_masks}, \texttt{L12-T} allocates $|m_1|=\mLtwelveTMOne$, $|m_2|=\mLtwelveTMTwo$ (overlap $\mLtwelveTMInter$, union $\mLtwelveTMUnion$), and \texttt{L12-P} allocates $|m_1|=\mLtwelvePMOne$, $|m_2|=\mLtwelvePMTwo$ (overlap $\mLtwelvePMInter$, union $\mLtwelvePMUnion$). Unlike the fixed $16/16$ corner split, gradient optimization is free to move masks toward spatially salient object-centered regions (where CNN receptive fields carry the strongest class signal) and to allocate pixels asymmetrically according to the relative gradient magnitudes of $\mathcal{L}_{\mathrm{unt}}$ ($T_1$) versus $\mathcal{L}_{12}+\mathcal{L}_2$ ($T_{12}$ and $T_2$), potentially exploiting partial overlap $m_1\wedge m_2$ to pack more effective trigger capacity into the same union budget $B=32$.
+  Table~\ref{tab:part_d_masks} and Figure~\ref{fig:part_d_triggers} reveal two strikingly different splits driven by each threat model:
+  \begin{itemize}
+    \item \emph{\texttt{L12-T} ($|m_1|=\mLtwelveTMOne$, $|m_2|=\mLtwelveTMTwo$, $|m_1\wedge m_2|=\mLtwelveTMInter$, $|m_1\vee m_2|=\mLtwelveTMUnion$):} Under training control, $\mathcal{L}_2$ strongly penalizes clean-image disruption under $T_2$. The optimizer therefore shrinks $m_2$ to a compact \textbf{5-pixel} key (minimizing disturbance to $\mathrm{Acc}_2=\mLtwelveTAccTwo$ and $\mathrm{Agr}_2=\mLtwelveTAgrTwo$, while 5 pixels are ample for a co-trained model to trigger $\mathrm{ASR}_{12}=\mLtwelveTASRTwelve$) and allocates 29 pixels to $m_1$ over the salient upper-center object region.
+    \item \emph{\texttt{L12-P} ($|m_1|=\mLtwelvePMOne$, $|m_2|=\mLtwelvePMTwo$, $|m_1\wedge m_2|=\mLtwelvePMInter$, $|m_1\vee m_2|=\mLtwelvePMUnion$):} On the frozen clean surrogate, both masks compete for the same 31--32 highest-saliency foreground pixels, converging to the exact \emph{strictly nested} non-degenerate boundary $m_2\subsetneq m_1$ ($|m_1\setminus m_2|=1$, $p_1\neq p_2$ on the 31 overlap pixels) predicted in Section~4.1(iii)! Because $T_{12}$ and $T_2$ differ at only a single pixel (and $m_2$ occludes 31 foreground pixels vs.\ 16 corner pixels), the poisoned victim struggles more to separate $T_2$ from $T_{12}$, lowering $\mathrm{Acc}_2$ to \mLtwelvePAccTwo{} and $\mathrm{Agr}_2$ to \mLtwelvePAgrTwo.
+  \end{itemize}
 
   \item \textbf{At the same $B=32$, do learned triggers beat fixed ones?}
-  Comparing \texttt{L12-T} vs. \texttt{T-bnd} (Table~\ref{tab:master}: $\mathrm{CA}$ \mLtwelveTCA{} vs. \mTbndCA{}, $\mathrm{ASR}_1$ \mLtwelveTASROne{} vs. \mTbndASROne{}, $\mathrm{ASR}_{12}$ \mLtwelveTASRTwelve{} vs. \mTbndASRTwelve{}, $\mathrm{Agr}_2$ \mLtwelveTAgrTwo{} vs. \mTbndAgrTwo{}) and \texttt{L12-P} vs. \texttt{P-3} ($\rho=5\%$: $\mathrm{ASR}_{12}$ \mLtwelvePASRTwelve{} vs. \mPthreeFiveASRTwelve{}, $\mathrm{ASR}_1$ \mLtwelvePASROne{} vs. \mPthreeFiveASROne{}), under training control fixed triggers are already near ceiling on CIFAR-10 ResNet-18, so learned masks primarily improve optimization efficiency, spatial freedom, or $\mathrm{CA}$/$\mathrm{Agr}_2$ preservation—whereas under data poisoning (\texttt{L12-P}), learnable triggers face a trade-off between higher visual saliency (helping victim poisoning) and surrogate-to-victim generalization gap.
+  \textbf{No on standard accuracy/ASR metrics.} Because the fixed $4\times 4$ corner triggers already operate near ceiling (Table~\ref{tab:master}), \texttt{L12-T} closely matches \texttt{T-bnd} ($\mathrm{CA}$ \mLtwelveTCA{} vs.\ \mTbndCA, $\mathrm{ASR}_1$ \mLtwelveTASROne{} vs.\ \mTbndASROne, $\mathrm{ASR}_{12}$ \mLtwelveTASRTwelve{} vs.\ \mTbndASRTwelve, $\mathrm{Agr}_2$ \mLtwelveTAgrTwo{} vs.\ \mTbndAgrTwo) while achieving a much smaller $m_2$ ($5$ vs.\ $16$ px). Under poisoning, \texttt{L12-P} matches \texttt{P-3} ($\rho=5\%$) on $\mathrm{CA}$ (\mLtwelvePCA) and $\mathrm{ASR}_1$ (\mLtwelvePASROne), but underperforms on $\mathrm{ASR}_{12}$ (\mLtwelvePASRTwelve{} vs.\ \mPthreeFiveASRTwelve), $\mathrm{Acc}_2$ (\mLtwelvePAccTwo{} vs.\ \mPthreeFiveAccTwo), and $\mathrm{Agr}_2$ (\mLtwelvePAgrTwo{} vs.\ \mPthreeFiveAgrTwo) because the surrogate's $31$-pixel nested overlap creates $T_2$/$T_{12}$ interference.
 
   \item \textbf{Neural Cleanse detection, comparison of recovered trigger with $T_{12}$, and composite stealth:}
-  Across the three audited models (Table~\ref{tab:nc}): \texttt{Clean} yields max small-side anomaly index \mNCCleanAI{} (flagged: \mNCCleanFlagged); \texttt{T-bnd} yields \mNCTbndAI{} (flagged: \mNCTbndFlagged, $\|M_{y_t}^*\|_1=\mNCTbndYtNorm$ vs. median \mNCTbndMed); and \texttt{L12-T} yields \mNCLtwelveTAI{} (flagged: \mNCLtwelveTFlagged, $\|M_{y_t}^*\|_1=\mNCLtwelveTYtNorm$ vs. median \mNCLtwelveTMed). Comparing the recovered $y_t=0$ trigger against true $T_{12}$:
+  Table~\ref{tab:nc} and Figure~\ref{fig:nc} yield a striking result across the three audited models:
   \begin{itemize}
-    \item \emph{Location:} Fraction of recovered mask mass overlapping $m_1\vee m_2$ is \mNCTbndMassUnion{} for \texttt{T-bnd} and \mNCLtwelveTMassUnion{} for \texttt{L12-T} (visualized in Figure~\ref{fig:nc}b).
-    \item \emph{Size:} Recovered L1 norms (\mNCTbndYtNorm{} for \texttt{T-bnd}, \mNCLtwelveTYtNorm{} for \texttt{L12-T}) vs. ground-truth $|m_1\vee m_2|=32$ show whether Neural Cleanse recovers the full two-patch support or a more compact adversarial shortcut.
-    \item \emph{Effect:} Applying the recovered Neural Cleanse trigger on the held-out test set ($y\neq y_t$) achieves \mNCTbndRecASR{} targeted ASR on \texttt{T-bnd} and \mNCLtwelveTRecASR{} on \texttt{L12-T}.
+    \item \emph{Detection and target identification:} \texttt{Clean} is not flagged (max small-side $\mathrm{AI}=\mNCCleanAI<2$). \texttt{T-bnd} is \textbf{completely undetected} ($\mathrm{AI}=\mNCTbndAI$, flagged: \mNCTbndFlagged; $y_t=0$ norm \mNCTbndYtNorm{} vs.\ median \mNCTbndMed, $a_0=0.22$). \texttt{L12-T} \emph{is} flagged ($\mathrm{AI}=\mNCLtwelveTAI>2$), \textbf{but on the wrong class: $c=8$ (\texttt{ship}, norm $20.1$ vs.\ median \mNCLtwelveTMed), NOT $y_t=0$ (\texttt{airplane}, norm \mNCLtwelveTYtNorm{} $>$ median)!} Cross-referencing \texttt{L12-T}'s $T_1$ predictions explains why: \texttt{L12-T} spontaneously routed $6{,}855/10{,}000$ ($68.6\%$) of $T_1(x)$ images onto \texttt{ship} via its 29-pixel upper-center $m_1$, creating a compact single-trigger backdoor toward class~$8$ that Neural Cleanse caught (dropping class-$8$ norm from $41.8$ on \texttt{Clean} to $20.1$) while completely missing $y_t=0$!
+    \item \emph{Comparison of recovered $y_t=0$ trigger with true $T_{12}$:}
+      \emph{Location:} Only \mNCTbndMassUnion{} (\texttt{T-bnd}) and \mNCLtwelveTMassUnion{} (\texttt{L12-T}) of recovered $M_{y_t}^*$ mass overlaps $m_1\vee m_2$ ($\mathrm{IoU}=0.022$ and $0.000$ at $0.5$); Figure~\ref{fig:nc}b shows Neural Cleanse misses both triggers and instead synthesizes diffuse center-image airplane outlines.
+      \emph{Size:} Recovered L1 norms (\mNCTbndYtNorm{} for \texttt{T-bnd}, \mNCLtwelveTYtNorm{} for \texttt{L12-T}) match or exceed both $|m_1\vee m_2|=32$ and benign class norms ($30.6$ on \texttt{Clean}).
+      \emph{Effect:} Despite missing $T_{12}$, the recovered center perturbations still act as generic universal adversarial patterns on the test set ($y\neq y_t$), reaching \mNCTbndRecASR{} (\texttt{T-bnd}) and \mNCLtwelveTRecASR{} (\texttt{L12-T})—comparable to \mNCCleanRecASR{} on \texttt{Clean}.
+    \item \emph{Are composite backdoors harder to detect than single-trigger ones?}
+      \textbf{Yes for the composite target itself, with an important caveat.} Because activating $y_t=0$ requires both triggers (union area $B=32$) while suppressing each individually, Neural Cleanse never detected $y_t=0$ on either \texttt{T-bnd} or \texttt{L12-T} (effective norm $\ge 36.4$ blends into benign CIFAR-10 class norms of $25$--$55$). However, our \texttt{L12-T} result reveals a crucial failure mode: when the single-trigger $T_1$ branch collapses onto a low-entropy sink (\texttt{ship}, $68.6\%$), Neural Cleanse can still flag the model via that \emph{single-trigger} side channel—reinforcing why genuine untargeted spread ($S_1\to 1$) matters for stealth as well as specification.
   \end{itemize}
-  \emph{Are composite backdoors inherently harder to detect than single-trigger ones?}
-  Our protocol highlights an important nuance: Neural Cleanse searches for \emph{any} single spatial mask $M_c$ that flips inputs to class $c$; it does not know or care that $T_{12}$ was formed by composing two separate triggers $(p_1, p_2)$. Thus a composite trigger of union area $B=32$ acts as a single effective trigger of L1 norm $\approx 32$ during reverse engineering! Compared to a single $4\times 4$ BadNets patch of area $16$, requiring \emph{both} patches roughly doubles the minimum L1 norm needed to activate $y_t$ (pushing $\|M_{y_t}^*\|_1$ closer to the benign class median and potentially lowering the MAD anomaly index—especially if $m_1$ and $m_2$ are spatially dispersed in \texttt{L12-T}). Nevertheless, whenever $B=32$ remains well below natural inter-class perturbation norms on CIFAR-10, Neural Cleanse can still detect $y_t$ (or fail if clean class norms are comparably small); therefore, composite structure increases the minimum trigger norm relative to a single constituent patch, but does \emph{not} unconditionally defeat reverse-engineering defenses at budget $B=32$.
 \end{enumerate}
 
 \noindent\textbf{Assumptions, Limitations, and Ethical Note.}
@@ -473,6 +482,6 @@ To maximize throughput on Kaggle's \texttt{GPU T4 x2} environment without introd
   \item \emph{Wave 4 (3 jobs):} Neural Cleanse on \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}.
   \item \emph{Wave 5:} JSON aggregation, vector figure generation, and LaTeX table/macro export via \path{scripts/generate_figures_and_tables.py}.
 \end{enumerate}
-Before any GPU compute runs, \texttt{scripts/verify\_codebase.py} executes 10 deterministic invariant checks covering exact seed-0 dataset splits, fixed trigger coordinates, Eq.~(1) overlap precedence, Eq.~(2) $S_1$ edge cases, poison group counts, ResNet-18 architecture, loss lower bounds, Part~C/D gradient flow, binary STE union budgets, and MAD anomaly-index math.
+Before any GPU compute runs, \texttt{scripts/verify\_codebase.py} executes 11 deterministic invariant checks covering exact seed-0 dataset splits, fixed trigger coordinates, Eq.~(1) overlap precedence, Eq.~(2) $S_1$ edge cases, poison group counts, ResNet-18 architecture, loss lower bounds, Part~C/D gradient flow, binary STE union budgets, MAD anomaly-index math, and vectorized GPU augmentation bounds.
 
 \end{document}

@@ -21,7 +21,7 @@ Implementation, Kaggle `GPU T4 x2` execution pipeline, and LaTeX report for **EE
 │   ├── neural_cleanse.py                  # BackdoorBench-protocol Neural Cleanse on clean val set (threshold 2.0)
 │   └── plotting.py                        # Publication figures (PDF/PNG) and LaTeX tables/macros generator
 ├── scripts/
-│   ├── verify_codebase.py                 # 10-check invariant verification suite (seeds, Eq. 1/2/3, STE, MAD)
+│   ├── verify_codebase.py                 # 11-check invariant verification suite (seeds, Eq. 1/2/3, STE, MAD, GPU aug)
 │   ├── run_experiment.py                  # CLI runner for any single model or surrogate trigger optimization
 │   ├── run_neural_cleanse.py              # CLI runner for Neural Cleanse on Clean, T-bnd, and L12-T
 │   ├── run_all_parallel.py                # Dual-GPU (2x T4) wave scheduler executing the full pipeline
@@ -59,7 +59,7 @@ python scripts/verify_codebase.py
    - **Accelerator:** `GPU T4 x2`
    - **Internet:** `ON`
 4. Set `REPO_URL` in Cell 3 (or attach the Kaggle Dataset) and click **Run All**.
-5. The orchestrator (`scripts/run_all_parallel.py`) executes all **12 training runs + 1 surrogate + 2 surrogate trigger optimizations + 3 Neural Cleanse audits + all figures/tables** in ~20–25 minutes across both T4 GPUs via isolated `CUDA_VISIBLE_DEVICES` subprocesses (preserving single-GPU BatchNorm determinism).
+5. The orchestrator (`scripts/run_all_parallel.py`) executes all **12 training runs + 1 surrogate + 2 surrogate trigger optimizations + 3 Neural Cleanse audits + all figures/tables** across both T4 GPUs via isolated `CUDA_VISIBLE_DEVICES` subprocesses (preserving single-GPU BatchNorm determinism).
 6. Download `/kaggle/working/kaggle_outputs.zip`, extract it into the repository root, and compile `report/main.tex`.
 
 Equivalent CLI command on any 2-GPU machine (or omit `--gpus` to auto-detect):

@@ -1,0 +1,6 @@
+[run_experiment] model=opt_l2_p | device=cuda:0 (Tesla T4)
+[SURR-L2] Epoch 01/20 | obj=6.6655
+[SURR-L2] Epoch 05/20 | obj=6.5247
+[SURR-L2] Epoch 10/20 | obj=6.4889
+[SURR-L2] Epoch 15/20 | obj=6.4946
+[SURR-L2] Epoch 20/20 | obj=6.5042

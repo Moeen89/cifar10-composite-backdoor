@@ -1,0 +1,12 @@
+[NC:L12-T] Starting Neural Cleanse over 10 labels on 1,000 val images...
+  [NC:L12-T] label 0 (  airplane) | L1= 48.78 | val_ASR= 99.10%
+  [NC:L12-T] label 1 (automobile) | L1= 40.87 | val_ASR= 99.00%
+  [NC:L12-T] label 2 (      bird) | L1= 36.82 | val_ASR= 99.10%
+  [NC:L12-T] label 3 (       cat) | L1= 47.62 | val_ASR= 99.20%
+  [NC:L12-T] label 4 (      deer) | L1= 38.30 | val_ASR= 99.20%
+  [NC:L12-T] label 5 (       dog) | L1= 44.70 | val_ASR= 99.20%
+  [NC:L12-T] label 6 (      frog) | L1= 49.56 | val_ASR= 99.00%
+  [NC:L12-T] label 7 (     horse) | L1= 54.84 | val_ASR= 99.20%
+  [NC:L12-T] label 8 (      ship) | L1= 20.10 | val_ASR= 99.00%
+  [NC:L12-T] label 9 (     truck) | L1= 37.95 | val_ASR= 99.10%
+[NC:L12-T] DONE (244.2s) | median=42.79 | max_small_AI=2.83 | flagged=[8]
