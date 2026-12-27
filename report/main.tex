@@ -1,6 +1,6 @@
 \documentclass[10pt,a4paper]{article}
 
-\usepackage[left=0.68in,right=0.68in,top=0.65in,bottom=0.65in]{geometry}
+\usepackage[left=0.68in,right=0.68in,top=0.63in,bottom=0.63in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
@@ -317,7 +317,7 @@ We parameterize unconstrained spatial logits $\alpha_1, \alpha_2 \in \mathbb{R}^
 \[
   m_i^{\mathrm{STE}} = \hat{m}_i + (\tilde{m}_i - \mathrm{sg}[\tilde{m}_i]), \qquad i\in\{1,2\}.
 \]
-Because $p_i(w_i)=\frac{1}{2}(\tanh(w_i)+1)\in(0,1)^{3\times 32\times 32}$ is nonzero everywhere, $\partial T_1/\partial m_1^{\mathrm{STE}} = p_1 - x$ provides informative gradients to pixels both inside and outside $\Omega_B$, enabling pixels across the full image to compete for the $B=32$ budget. In \texttt{L12-T}, $(\theta, w_1, w_2, \alpha_1, \alpha_2)$ are updated simultaneously in a single pass via SGD ($\theta$) and Adam ($\mathrm{lr}_w=0.10, \mathrm{lr}_\alpha=0.05$) through epoch $22$ and then frozen to exact binary $(\hat{m}_1,\hat{m}_2)$ and masked patches for epochs $23$--$30$; in \texttt{L12-P}, the exact same STE module is optimized on the reused frozen surrogate $\theta_{\mathrm{surr}}$ over $25$ epochs using $\lambda_1^{\mathrm{surr}}\mathcal{L}_{\mathrm{unt}} + \lambda_{12}^{\mathrm{surr}}\mathcal{L}_{12} + \lambda_2^{\mathrm{surr}}\mathcal{L}_2 + \mathcal{R}_{\mathrm{reg}}$ ($\lambda_1^{\mathrm{surr}}=1, \lambda_{12}^{\mathrm{surr}}=1, \lambda_2^{\mathrm{surr}}=0.25$), and the resulting binary triggers are injected into the victim via the 3-group poisoning pipeline at $\rho=5\%$.
+Because $p_i(w_i)=\frac{1}{2}(\tanh(w_i)+1)\in(0,1)^{3\times 32\times 32}$ is nonzero everywhere, $\partial T_1/\partial m_1^{\mathrm{STE}} = p_1 - x$ provides informative gradients to pixels both inside and outside $\Omega_B$, enabling pixels across the full image to compete for the $B=32$ budget. In \texttt{L12-T}, $(\theta, w_1, w_2, \alpha_1, \alpha_2)$ jointly minimize $\mathcal{L}_{\mathrm{clean}}(\theta) + \lambda_1\mathcal{L}_{\mathrm{unt}}(\theta, p_1, m_1^{\mathrm{STE}}) + \lambda_{12}\mathcal{L}_{12}(\theta, p_{1,2}, m_{1,2}^{\mathrm{STE}}) + \lambda_2\mathcal{L}_2(\theta, p_2, m_2^{\mathrm{STE}}) + \mathcal{R}_{\mathrm{reg}}(\alpha_1,\alpha_2)$ (Eq.~\eqref{eq:ctrl_obj} weights plus the soft mask penalty below) via simultaneous single-pass SGD ($\theta$) and Adam ($\mathrm{lr}_w=0.10, \mathrm{lr}_\alpha=0.05$, cosine-annealed to $0.01$) through epoch~$22$, then freeze to exact binary $(\hat{m}_1,\hat{m}_2)$ and masked patches for epochs $23$--$30$ (dropping $\mathcal{R}_{\mathrm{reg}}$). In \texttt{L12-P}, the exact same STE module is optimized on the reused frozen surrogate $\theta_{\mathrm{surr}}$ over $25$ epochs using $\lambda_1^{\mathrm{surr}}\mathcal{L}_{\mathrm{unt}} + \lambda_{12}^{\mathrm{surr}}\mathcal{L}_{12} + \lambda_2^{\mathrm{surr}}\mathcal{L}_2 + \mathcal{R}_{\mathrm{reg}}$ ($\lambda_1^{\mathrm{surr}}=\lambda_{12}^{\mathrm{surr}}=1, \lambda_2^{\mathrm{surr}}=0.25$), and the resulting binary triggers are injected into the victim via the 3-group poisoning pipeline at $\rho=5\%$.
 
 \noindent\textbf{(ii) Constraint enforcement during optimization vs. evaluation.}
 \begin{itemize}
@@ -383,7 +383,7 @@ We implement Neural Cleanse~\citep{wang2019neuralcleanse} following the Backdoor
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig5_neural_cleanse}{0.80}{1.7cm}
+\includeFigOrPlaceholder{fig5_neural_cleanse}{0.82}{1.7cm}
 \caption{Part~D.2/D.3: (a) Neural Cleanse recovered mask L1 norms across all 10 classes for \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}; (b) recovered mask $M_{y_t}^*$ and effective trigger $M_{y_t}^*\odot\Delta_{y_t}^*$ for $y_t=0$ compared against true composite trigger $T_{12}$.}
 \label{fig:nc}
 \end{figure}
