@@ -12,9 +12,12 @@ Strictly implements the Common Setup:
 
 from __future__ import annotations
 
+import hashlib
+import tarfile
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import torch
@@ -77,22 +80,191 @@ def get_cifar10_splits() -> DatasetSplits:
     )
 
 
+CIFAR10_TGZ_MD5: str = "c58f30108f718f92721af3b95e74349a"
+FAST_CIFAR10_MIRRORS: Tuple[str, ...] = (
+    "https://huggingface.co/datasets/KDKCE/CIFAR-10/resolve/main/cifar-10-python.tar.gz",
+)
+
+
+@dataclass
+class RawCIFAR10:
+    """Lightweight CIFAR-10 container matching ``torchvision.datasets.CIFAR10`` fields."""
+
+    data: np.ndarray  # shape (N, 32, 32, 3), dtype uint8
+    targets: List[int]
+
+    def __len__(self) -> int:
+        return len(self.targets)
+
+
+BaseCIFAR10 = Union[datasets.CIFAR10, RawCIFAR10]
+
+
+def _extract_tgz_if_valid(tgz_path: Path, dest_dir: Path) -> bool:
+    """Verify official CIFAR-10 MD5 checksum and extract ``cifar-10-batches-py``."""
+    h = hashlib.md5()
+    with open(tgz_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != CIFAR10_TGZ_MD5:
+        return False
+    with tarfile.open(tgz_path, "r:gz") as tar:
+        tar.extractall(path=str(dest_dir))
+    return (dest_dir / "cifar-10-batches-py" / "data_batch_1").exists()
+
+
+def _try_load_kaggle_input(data_path: Path) -> Optional[Tuple[BaseCIFAR10, BaseCIFAR10]]:
+    """Auto-detect an attached CIFAR-10 dataset inside ``/kaggle/input``."""
+    kaggle_in = Path("/kaggle/input")
+    if not kaggle_in.exists():
+        return None
+    for hit in kaggle_in.rglob("data_batch_1"):
+        if hit.parent.name == "cifar-10-batches-py":
+            root = hit.parent.parent
+            print(f"[CIFAR-10] Using attached Kaggle dataset at {root}")
+            return (
+                datasets.CIFAR10(root=str(root), train=True, download=False),
+                datasets.CIFAR10(root=str(root), train=False, download=False),
+            )
+    for tgz in kaggle_in.rglob("cifar-10-python.tar.gz"):
+        print(f"[CIFAR-10] Extracting attached Kaggle archive {tgz}")
+        if _extract_tgz_if_valid(tgz, data_path):
+            return (
+                datasets.CIFAR10(root=str(data_path), train=True, download=False),
+                datasets.CIFAR10(root=str(data_path), train=False, download=False),
+            )
+    return None
+
+
+def _try_download_hf_datasets(cache_path: Path) -> Optional[Tuple[RawCIFAR10, RawCIFAR10]]:
+    """Fetch official ``uoft-cs/cifar10`` from Hugging Face CDN and cache as ``.npz``.
+
+    Preserves the exact sequential ``data_batch_1..5`` training order of CIFAR-10.
+    """
+    try:
+        from datasets import load_dataset  # type: ignore[import-not-found]
+    except Exception:
+        return None
+
+    try:
+        print("[CIFAR-10] Downloading fast Parquet copy from Hugging Face (uoft-cs/cifar10)...")
+        hf_ds = load_dataset("uoft-cs/cifar10")
+
+        def _convert(split) -> Tuple[np.ndarray, List[int]]:
+            imgs = []
+            lbls = []
+            for row in split:
+                imgs.append(np.asarray(row["img"], dtype=np.uint8))
+                lbls.append(int(row["label"]))
+            return np.stack(imgs, axis=0), lbls
+
+        train_data, train_targets = _convert(hf_ds["train"])
+        test_data, test_targets = _convert(hf_ds["test"])
+        assert train_data.shape == (50_000, 32, 32, 3) and test_data.shape == (10_000, 32, 32, 3)
+
+        tmp_npz = cache_path.with_name(cache_path.stem + ".tmp.npz")
+        np.savez(
+            str(tmp_npz),
+            train_data=train_data,
+            train_targets=np.asarray(train_targets, dtype=np.int64),
+            test_data=test_data,
+            test_targets=np.asarray(test_targets, dtype=np.int64),
+        )
+        tmp_npz.replace(cache_path)
+        print(f"[CIFAR-10] Cached Hugging Face CIFAR-10 to {cache_path}")
+        return (
+            RawCIFAR10(data=train_data, targets=train_targets),
+            RawCIFAR10(data=test_data, targets=test_targets),
+        )
+    except Exception as exc:
+        print(f"[CIFAR-10] Hugging Face datasets loader failed ({exc}); trying mirror...")
+        return None
+
+
+def _try_download_fast_mirror(data_path: Path) -> Optional[Tuple[BaseCIFAR10, BaseCIFAR10]]:
+    """Download MD5-verified ``cifar-10-python.tar.gz`` from fast CDN mirrors."""
+    tgz_path = data_path / "cifar-10-python.tar.gz"
+    for url in FAST_CIFAR10_MIRRORS:
+        try:
+            print(f"[CIFAR-10] Downloading tarball from fast mirror: {url}")
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=25) as resp, open(tgz_path, "wb") as out_f:
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+            if _extract_tgz_if_valid(tgz_path, data_path):
+                print("[CIFAR-10] Verified MD5 and extracted successfully.")
+                return (
+                    datasets.CIFAR10(root=str(data_path), train=True, download=False),
+                    datasets.CIFAR10(root=str(data_path), train=False, download=False),
+                )
+            tgz_path.unlink(missing_ok=True)
+        except Exception as exc:
+            print(f"[CIFAR-10] Mirror failed ({exc}); trying next fallback...")
+            tgz_path.unlink(missing_ok=True)
+    return None
+
+
 def get_base_cifar10(
     data_dir: Path | str, download: bool = True
-) -> Tuple[datasets.CIFAR10, datasets.CIFAR10]:
+) -> Tuple[BaseCIFAR10, BaseCIFAR10]:
     """Load raw CIFAR-10 train and test datasets without transforms.
 
+    Avoids the slow University of Toronto mirror on Kaggle via a 5-tier fast cascade:
+      1. Existing local ``cifar-10-batches-py`` or ``cifar10_cache.npz`` cache.
+      2. Pre-attached Kaggle dataset under ``/kaggle/input``.
+      3. Official Hugging Face ``uoft-cs/cifar10`` Parquet CDN (~3--5 s on Kaggle).
+      4. Fast Hugging Face tarball mirror with strict official MD5 verification.
+      5. Last-resort fallback to ``torchvision.datasets.CIFAR10(download=True)``.
+
     Args:
-        data_dir: Directory where CIFAR-10 is stored or downloaded.
-        download: Whether to download CIFAR-10 if missing.
+        data_dir: Directory where CIFAR-10 is stored or cached.
+        download: Whether to fetch CIFAR-10 if not already cached locally.
 
     Returns:
-        Tuple ``(raw_train_dataset, raw_test_dataset)``.
+        Tuple ``(raw_train_dataset, raw_test_dataset)`` exposing ``.data`` and ``.targets``.
     """
     data_path = Path(data_dir)
     data_path.mkdir(parents=True, exist_ok=True)
-    raw_train = datasets.CIFAR10(root=str(data_path), train=True, download=download)
-    raw_test = datasets.CIFAR10(root=str(data_path), train=False, download=download)
+
+    # 1. Local torchvision extraction or fast .npz cache
+    if (data_path / "cifar-10-batches-py" / "data_batch_1").exists():
+        return (
+            datasets.CIFAR10(root=str(data_path), train=True, download=False),
+            datasets.CIFAR10(root=str(data_path), train=False, download=False),
+        )
+    cache_path = data_path / "cifar10_cache.npz"
+    if cache_path.exists():
+        with np.load(str(cache_path)) as npz:
+            return (
+                RawCIFAR10(data=npz["train_data"], targets=npz["train_targets"].tolist()),
+                RawCIFAR10(data=npz["test_data"], targets=npz["test_targets"].tolist()),
+            )
+
+    # 2. Attached Kaggle input dataset (instant, offline)
+    kaggle_res = _try_load_kaggle_input(data_path)
+    if kaggle_res is not None:
+        return kaggle_res
+
+    if not download:
+        raise FileNotFoundError(f"CIFAR-10 not found in {data_path} and download=False.")
+
+    # 3. Official Hugging Face CDN (uoft-cs/cifar10, exact data_batch_1..5 order)
+    hf_res = _try_download_hf_datasets(cache_path)
+    if hf_res is not None:
+        return hf_res
+
+    # 4. Fast direct tarball mirror with strict MD5 verification
+    mirror_res = _try_download_fast_mirror(data_path)
+    if mirror_res is not None:
+        return mirror_res
+
+    # 5. Last-resort torchvision default (cs.toronto.edu)
+    print("[CIFAR-10] Falling back to torchvision default download...")
+    raw_train = datasets.CIFAR10(root=str(data_path), train=True, download=True)
+    raw_test = datasets.CIFAR10(root=str(data_path), train=False, download=True)
     return raw_train, raw_test
 
 
@@ -124,7 +296,7 @@ class CleanCIFAR10Subset(Dataset):
 
     def __init__(
         self,
-        base_dataset: datasets.CIFAR10,
+        base_dataset: BaseCIFAR10,
         indices: Optional[List[int]] = None,
         augment: bool = False,
         normalize: bool = False,
@@ -221,7 +393,7 @@ def compute_group_sizes(rho: float) -> Tuple[int, int, int]:
 
 
 def build_poison_plan(
-    base_train: datasets.CIFAR10,
+    base_train: BaseCIFAR10,
     train_indices: List[int],
     rho: float,
     include_g2: bool = True,
@@ -317,7 +489,7 @@ class PoisonedCIFAR10Dataset(Dataset):
 
     def __init__(
         self,
-        base_train: datasets.CIFAR10,
+        base_train: BaseCIFAR10,
         train_indices: List[int],
         poison_plan: PoisonPlan,
         triggers: TriggerSpec,
