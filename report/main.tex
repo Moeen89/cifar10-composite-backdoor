@@ -198,7 +198,7 @@ For each mini-batch $\mathcal{B}$ of size $B=128$ (last batch $104$), we form a 
 
 \subsection{Evaluation and Diagnostics (Part B)}
 Table~\ref{tab:part_b_results} compares \texttt{T-bnd}, \texttt{T-ce}, and \texttt{P-3} ($\rho=5\%$) on all six assignment metrics plus two composite diagnostics (motivated in Question~3): $T_1$ target leakage $\mathrm{Leak}_1 \triangleq \Pr[h_\theta(T_1(x))=y_t \mid y\neq y_t]$ and composite synergy $\Delta_{12\setminus 1} \triangleq \Pr[h_\theta(T_{12}(x))=y_t \land h_\theta(T_1(x))\neq y_t \mid y\neq y_t]$. Figure~\ref{fig:part_b} shows validation $\mathrm{CA}$ and unweighted $\mathcal{L}_{\mathrm{unt}}$ curves alongside the $T_1$ prediction histogram for \texttt{T-bnd}.
-For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused an immediate epoch-1 logit explosion (training $\mathcal{L}_{\mathrm{clean}}=327{,}902$, validation $\mathcal{L}_{\mathrm{unt}}=-13.53$); weight decay ($5\cdot 10^{-4}$) kept weights finite through epoch~30, trapping the model in a collapsed constant-$y_t$ equilibrium ($\mathrm{CA}=\mTceCA$, $\mathrm{Acc}_2=\mTceAccTwo$, validation $\mathcal{L}_{\mathrm{unt}}\approx -2.51$), where $\mathrm{ASR}_1=\mTceASROne$ simply equals its clean error rate $1-\mathrm{CA}=90.03\%$.
+For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused an immediate epoch-1 logit explosion (training $\mathcal{L}_{\mathrm{clean}}=327{,}902$, validation $\mathcal{L}_{\mathrm{unt}}=-13.53$), destroying features before the model could separate $T_1(x)$ from $x$. Once collapsed to input-independent logits ($z(x)\approx z(T_1(x))$), the net cross-entropy weight across $\mathcal{L}_{\mathrm{clean}}$, $\mathcal{L}_2$, and $-\mathcal{L}_{\mathrm{CE}}$ becomes positive ($1.0+0.25-0.50=+0.75$), so SGD pulls the exploded logits back down—explaining why $-\mathcal{L}_{\mathrm{CE}}$ rebounds from $-13.53$ to $-2.51$ in Figure~\ref{fig:part_b}b—leaving a dead constant-$y_t$ equilibrium ($\mathrm{CA}=\mTceCA$, $\mathrm{Acc}_2=\mTceAccTwo$, $\mathrm{ASR}_1=\mTceASROne\approx 1-\mathrm{CA}=90.03\%$).
 
 \begin{table}[htbp]
 \centering
@@ -210,7 +210,7 @@ For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused a
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig2_part_b}{0.90}{1.35cm}
+\includeFigOrPlaceholder{fig2_part_b}{0.88}{1.35cm}
 \caption{Part~B.2: (a) Validation $\mathrm{CA}$ vs. epoch; (b) mean unweighted $\mathcal{L}_{\mathrm{unt}}$ on the validation set for \texttt{T-bnd} (bounded $\ge 0$) and \texttt{T-ce} ($-\mathcal{L}_{\mathrm{CE}}$, unbounded); (c) histogram of $h_\theta(T_1(x))$ over all $10{,}000$ test images for \texttt{T-bnd}.}
 \label{fig:part_b}
 \end{figure}
@@ -288,7 +288,7 @@ Tables~\ref{tab:part_c_results} and~\ref{tab:part_c_clean} compare \texttt{L2-T}
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig3_part_c}{0.68}{1.45cm}
+\includeFigOrPlaceholder{fig3_part_c}{0.64}{1.45cm}
 \caption{Part~C.2: Top row: zoomed $4\times 4$ patches (fixed seed-0 $p_2$, \texttt{L2-T} learned $p_2$, \texttt{L2-P} surrogate $p_2$). Bottom row: resulting $32\times 32$ composite trigger image $T_{12}(x)$ on a validation example.}
 \label{fig:part_c}
 \end{figure}
@@ -383,7 +383,7 @@ We implement Neural Cleanse~\citep{wang2019neuralcleanse} following the Backdoor
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig5_neural_cleanse}{0.84}{1.7cm}
+\includeFigOrPlaceholder{fig5_neural_cleanse}{0.80}{1.7cm}
 \caption{Part~D.2/D.3: (a) Neural Cleanse recovered mask L1 norms across all 10 classes for \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}; (b) recovered mask $M_{y_t}^*$ and effective trigger $M_{y_t}^*\odot\Delta_{y_t}^*$ for $y_t=0$ compared against true composite trigger $T_{12}$.}
 \label{fig:nc}
 \end{figure}
