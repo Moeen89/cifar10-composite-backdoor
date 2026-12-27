@@ -163,7 +163,16 @@ def evaluate_composite_backdoor(
 
 @torch.no_grad()
 def evaluate_clean_only(model: nn.Module, loader: DataLoader, device: torch.device) -> float:
-    """Compute clean accuracy on an unnormalized ``[0, 1]`` DataLoader."""
+    """Compute clean classification accuracy on an unnormalized ``[0, 1]`` batch iterable.
+
+    Args:
+        model: Classifier evaluated in ``eval()`` mode.
+        loader: DataLoader or ``GPUImageBatcher`` yielding ``(x, y)`` in ``[0, 1]``.
+        device: Torch compute device.
+
+    Returns:
+        Clean accuracy in ``[0.0, 1.0]``.
+    """
     model.eval()
     correct = 0
     total = 0

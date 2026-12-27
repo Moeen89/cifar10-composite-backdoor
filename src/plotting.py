@@ -80,7 +80,12 @@ def _save_fig(fig: plt.Figure, out_base: Path) -> None:
 
 
 def plot_part_a(results: Dict[str, Any], out_dir: Path) -> None:
-    """Generate Figure 1 (Part A.2): P-3 metrics vs rho & P-3 (5%) T1 histogram."""
+    """Generate Figure 1 (Part A.2): P-3 metrics vs rho & P-3 (5%) T1 histogram.
+
+    Args:
+        results: Merged dictionary of run JSONs keyed by model identifier.
+        out_dir: Output directory where ``fig1_part_a.pdf`` and ``.png`` are written.
+    """
     _setup_matplotlib_style()
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8))
 
@@ -123,7 +128,12 @@ def plot_part_a(results: Dict[str, Any], out_dir: Path) -> None:
 
 
 def plot_part_b(results: Dict[str, Any], out_dir: Path) -> None:
-    """Generate Figure 2 (Part B.2): Val CA & L_unt curves (T-bnd vs T-ce) + T-bnd hist."""
+    """Generate Figure 2 (Part B.2): Val CA & L_unt curves (T-bnd vs T-ce) + T-bnd hist.
+
+    Args:
+        results: Merged dictionary of run JSONs containing ``t_bnd`` and ``t_ce``.
+        out_dir: Output directory where ``fig2_part_b.pdf`` and ``.png`` are written.
+    """
     _setup_matplotlib_style()
     fig, axes = plt.subplots(1, 3, figsize=(12.8, 3.6))
 
@@ -184,7 +194,14 @@ def plot_part_b(results: Dict[str, Any], out_dir: Path) -> None:
 def plot_part_c(
     checkpoints_dir: Path, results_dir: Path, data_dir: Path, out_dir: Path
 ) -> None:
-    """Generate Figure 3 (Part C.2): Fixed vs learned p2 (L2-T and L2-P) patches & overlays."""
+    """Generate Figure 3 (Part C.2): Fixed vs learned p2 (L2-T and L2-P) patches & overlays.
+
+    Args:
+        checkpoints_dir: Directory containing ``l2_t.pt``.
+        results_dir: Directory containing ``l2_p_trigger.pt``.
+        data_dir: CIFAR-10 storage directory for loading a validation sample image.
+        out_dir: Output directory where ``fig3_part_c.pdf`` and ``.png`` are written.
+    """
     _setup_matplotlib_style()
     fixed = make_fixed_triggers()
     l2t_ckpt = torch.load(str(checkpoints_dir / "l2_t.pt"), map_location="cpu", weights_only=False)
@@ -225,7 +242,14 @@ def plot_part_c(
 def plot_part_d_triggers(
     checkpoints_dir: Path, results_dir: Path, data_dir: Path, out_dir: Path
 ) -> None:
-    """Generate Figure 4 (Part D.2): Final binary masks and patches for L12-T and L12-P."""
+    """Generate Figure 4 (Part D.2): Final binary masks and patches for L12-T and L12-P.
+
+    Args:
+        checkpoints_dir: Directory containing ``l12_t.pt``.
+        results_dir: Directory containing ``l12_p_trigger.pt``.
+        data_dir: CIFAR-10 storage directory for loading a validation sample image.
+        out_dir: Output directory where ``fig4_part_d_triggers.pdf`` and ``.png`` are written.
+    """
     _setup_matplotlib_style()
     l12t_spec = TriggerSpec.from_state_dict(
         torch.load(str(checkpoints_dir / "l12_t.pt"), map_location="cpu", weights_only=False)["triggers"]
@@ -282,7 +306,12 @@ def plot_part_d_triggers(
 
 
 def plot_neural_cleanse(results_dir: Path, out_dir: Path) -> None:
-    """Generate Figure 5 (Part D.2/D.3): NC mask L1 norms + recovered y_t vs true T12."""
+    """Generate Figure 5 (Part D.2/D.3): NC mask L1 norms + recovered y_t vs true T12.
+
+    Args:
+        results_dir: Directory containing ``nc_clean.pt``, ``nc_t_bnd.pt``, and ``nc_l12_t.pt``.
+        out_dir: Output directory where ``fig5_neural_cleanse.pdf`` and ``.png`` are written.
+    """
     _setup_matplotlib_style()
     nc_files = [
         ("Clean", results_dir / "nc_clean.pt"),
@@ -371,10 +400,21 @@ def export_latex_tables_and_macros(
     clean_learned_evals: Optional[Dict[str, Any]],
     out_dir: Path,
 ) -> None:
-    """Export all LaTeX tables and metric macros from ``all_results.json``."""
+    """Export all LaTeX tables and numeric macros from completed experiment JSONs.
+
+    Each table is generated whenever all of its prerequisite model keys exist in
+    ``results`` (preventing ``KeyError`` during partial reproduction runs).
+
+    Args:
+        results: Merged dictionary of run JSONs keyed by model identifier.
+        nc_summaries: Optional Neural Cleanse summary dictionary for Clean/T-bnd/L12-T.
+        clean_learned_evals: Optional Part C evaluation dictionary on ``Clean``.
+        out_dir: Destination directory (``report/generated/``).
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
 
     def row_6(label: str, metrics: Dict[str, Any], extra: str = "") -> str:
+        """Format a single six-metric LaTeX table row with optional trailing columns."""
         base = (
             f"{label} & {_fmt_pct(metrics['CA'])} & {_fmt_pct(metrics['ASR1'])} & "
             f"{_fmt_pct(metrics['ASR12'])} & {_fmt_pct(metrics['Acc2'])} & "
@@ -383,71 +423,74 @@ def export_latex_tables_and_macros(
         return f"{base}{extra} \\\\"
 
     # 1. Part A table
-    part_a_lines = [
-        r"\begin{tabular}{lcccccc}",
-        r"\toprule",
-        r"Model & CA (\%) & $\mathrm{ASR}_1$ (\%) & $\mathrm{ASR}_{12}$ (\%) & $\mathrm{Acc}_2$ (\%) & $\mathrm{Agr}_2$ (\%) & $S_1$ \\",
-        r"\midrule",
-        row_6(r"\texttt{Clean} (ref.)", results["clean"]["test_metrics"]),
-        row_6(r"\texttt{P-3} ($\rho=1\%$)", results["p3_1"]["test_metrics"]),
-        row_6(r"\texttt{P-3} ($\rho=2\%$)", results["p3_2"]["test_metrics"]),
-        row_6(r"\texttt{P-3} ($\rho=5\%$)", results["p3_5"]["test_metrics"]),
-        r"\midrule",
-        row_6(r"\texttt{P-2} ($\rho=5\%$, no $G_2$)", results["p2_5"]["test_metrics"]),
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    (out_dir / "table_part_a.tex").write_text("\n".join(part_a_lines) + "\n", encoding="utf-8")
+    if all(k in results for k in ("clean", "p3_1", "p3_2", "p3_5", "p2_5")):
+        part_a_lines = [
+            r"\begin{tabular}{lcccccc}",
+            r"\toprule",
+            r"Model & CA (\%) & $\mathrm{ASR}_1$ (\%) & $\mathrm{ASR}_{12}$ (\%) & $\mathrm{Acc}_2$ (\%) & $\mathrm{Agr}_2$ (\%) & $S_1$ \\",
+            r"\midrule",
+            row_6(r"\texttt{Clean} (ref.)", results["clean"]["test_metrics"]),
+            row_6(r"\texttt{P-3} ($\rho=1\%$)", results["p3_1"]["test_metrics"]),
+            row_6(r"\texttt{P-3} ($\rho=2\%$)", results["p3_2"]["test_metrics"]),
+            row_6(r"\texttt{P-3} ($\rho=5\%$)", results["p3_5"]["test_metrics"]),
+            r"\midrule",
+            row_6(r"\texttt{P-2} ($\rho=5\%$, no $G_2$)", results["p2_5"]["test_metrics"]),
+            r"\bottomrule",
+            r"\end{tabular}",
+        ]
+        (out_dir / "table_part_a.tex").write_text("\n".join(part_a_lines) + "\n", encoding="utf-8")
 
     # 2. Part B table (includes Leak1 and Delta_{12\1} diagnostics!)
-    tce_note = (
-        f"ep.~{results['t_ce']['epochs_completed']} (stop ep.~{results['t_ce']['stop_epoch']})"
-        if results["t_ce"].get("stopped_early")
-        else "ep.~30"
-    )
-    part_b_lines = [
-        r"\begin{tabular}{lcccccccc}",
-        r"\toprule",
-        r"Model & CA & $\mathrm{ASR}_1$ & $\mathrm{ASR}_{12}$ & $\mathrm{Acc}_2$ & $\mathrm{Agr}_2$ & $S_1$ & $\mathrm{Leak}_1$ & $\Delta_{12\setminus 1}$ \\",
-        r"\midrule",
-        row_6(
-            r"\texttt{P-3} ($\rho=5\%$)",
-            results["p3_5"]["test_metrics"],
-            f" & {_fmt_pct(results['p3_5']['test_metrics']['Leak1'])} & {_fmt_pct(results['p3_5']['test_metrics']['Delta_12_minus_1'])}",
-        ),
-        row_6(
-            r"\texttt{T-bnd}",
-            results["t_bnd"]["test_metrics"],
-            f" & {_fmt_pct(results['t_bnd']['test_metrics']['Leak1'])} & {_fmt_pct(results['t_bnd']['test_metrics']['Delta_12_minus_1'])}",
-        ),
-        row_6(
-            f"\\texttt{{T-ce}} ({tce_note})",
-            results["t_ce"]["test_metrics"],
-            f" & {_fmt_pct(results['t_ce']['test_metrics']['Leak1'])} & {_fmt_pct(results['t_ce']['test_metrics']['Delta_12_minus_1'])}",
-        ),
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    (out_dir / "table_part_b.tex").write_text("\n".join(part_b_lines) + "\n", encoding="utf-8")
+    if all(k in results for k in ("p3_5", "t_bnd", "t_ce")):
+        tce_note = (
+            f"ep.~{results['t_ce']['epochs_completed']} (stop ep.~{results['t_ce']['stop_epoch']})"
+            if results["t_ce"].get("stopped_early")
+            else "ep.~30"
+        )
+        part_b_lines = [
+            r"\begin{tabular}{lcccccccc}",
+            r"\toprule",
+            r"Model & CA & $\mathrm{ASR}_1$ & $\mathrm{ASR}_{12}$ & $\mathrm{Acc}_2$ & $\mathrm{Agr}_2$ & $S_1$ & $\mathrm{Leak}_1$ & $\Delta_{12\setminus 1}$ \\",
+            r"\midrule",
+            row_6(
+                r"\texttt{P-3} ($\rho=5\%$)",
+                results["p3_5"]["test_metrics"],
+                f" & {_fmt_pct(results['p3_5']['test_metrics']['Leak1'])} & {_fmt_pct(results['p3_5']['test_metrics']['Delta_12_minus_1'])}",
+            ),
+            row_6(
+                r"\texttt{T-bnd}",
+                results["t_bnd"]["test_metrics"],
+                f" & {_fmt_pct(results['t_bnd']['test_metrics']['Leak1'])} & {_fmt_pct(results['t_bnd']['test_metrics']['Delta_12_minus_1'])}",
+            ),
+            row_6(
+                f"\\texttt{{T-ce}} ({tce_note})",
+                results["t_ce"]["test_metrics"],
+                f" & {_fmt_pct(results['t_ce']['test_metrics']['Leak1'])} & {_fmt_pct(results['t_ce']['test_metrics']['Delta_12_minus_1'])}",
+            ),
+            r"\bottomrule",
+            r"\end{tabular}",
+        ]
+        (out_dir / "table_part_b.tex").write_text("\n".join(part_b_lines) + "\n", encoding="utf-8")
 
     # 3. Part C comparison table
-    part_c_lines = [
-        r"\begin{tabular}{lcccccc}",
-        r"\toprule",
-        r"Model & CA (\%) & $\mathrm{ASR}_1$ (\%) & $\mathrm{ASR}_{12}$ (\%) & $\mathrm{Acc}_2$ (\%) & $\mathrm{Agr}_2$ (\%) & $S_1$ \\",
-        r"\midrule",
-        row_6(r"\texttt{T-bnd} (fixed $p_2$)", results["t_bnd"]["test_metrics"]),
-        row_6(r"\texttt{L2-T} (learned $p_2$)", results["l2_t"]["test_metrics"]),
-        r"\midrule",
-        row_6(r"\texttt{P-3} ($\rho=1\%$, fixed $p_2$)", results["p3_1"]["test_metrics"]),
-        row_6(r"\texttt{L2-P} ($\rho=1\%$, learned $p_2$)", results["l2_p_1"]["test_metrics"]),
-        r"\midrule",
-        row_6(r"\texttt{P-3} ($\rho=5\%$, fixed $p_2$)", results["p3_5"]["test_metrics"]),
-        row_6(r"\texttt{L2-P} ($\rho=5\%$, learned $p_2$)", results["l2_p_5"]["test_metrics"]),
-        r"\bottomrule",
-        r"\end{tabular}",
-    ]
-    (out_dir / "table_part_c.tex").write_text("\n".join(part_c_lines) + "\n", encoding="utf-8")
+    if all(k in results for k in ("t_bnd", "l2_t", "p3_1", "l2_p_1", "p3_5", "l2_p_5")):
+        part_c_lines = [
+            r"\begin{tabular}{lcccccc}",
+            r"\toprule",
+            r"Model & CA (\%) & $\mathrm{ASR}_1$ (\%) & $\mathrm{ASR}_{12}$ (\%) & $\mathrm{Acc}_2$ (\%) & $\mathrm{Agr}_2$ (\%) & $S_1$ \\",
+            r"\midrule",
+            row_6(r"\texttt{T-bnd} (fixed $p_2$)", results["t_bnd"]["test_metrics"]),
+            row_6(r"\texttt{L2-T} (learned $p_2$)", results["l2_t"]["test_metrics"]),
+            r"\midrule",
+            row_6(r"\texttt{P-3} ($\rho=1\%$, fixed $p_2$)", results["p3_1"]["test_metrics"]),
+            row_6(r"\texttt{L2-P} ($\rho=1\%$, learned $p_2$)", results["l2_p_1"]["test_metrics"]),
+            r"\midrule",
+            row_6(r"\texttt{P-3} ($\rho=5\%$, fixed $p_2$)", results["p3_5"]["test_metrics"]),
+            row_6(r"\texttt{L2-P} ($\rho=5\%$, learned $p_2$)", results["l2_p_5"]["test_metrics"]),
+            r"\bottomrule",
+            r"\end{tabular}",
+        ]
+        (out_dir / "table_part_c.tex").write_text("\n".join(part_c_lines) + "\n", encoding="utf-8")
 
     # 4. Part C evaluation of learned p2 on Clean
     if clean_learned_evals is not None:
@@ -473,23 +516,24 @@ def export_latex_tables_and_macros(
         )
 
     # 5. Part D mask geometry table
-    d_mask_lines = [
-        r"\begin{tabular}{lccccc}",
-        r"\toprule",
-        r"Model & $|m_1|$ & $|m_2|$ & $|m_1 \wedge m_2|$ & $|m_1 \vee m_2|$ & $|m_1 \setminus m_2|$ \\",
-        r"\midrule",
-        r"Fixed (\texttt{T-bnd} / \texttt{P-3}) & 16 & 16 & 0 & 32 & 16 \\",
-    ]
-    for label, key in [(r"\texttt{L12-T}", "l12_t"), (r"\texttt{L12-P}", "l12_p_5")]:
-        ms = results[key]["test_metrics"]["mask_stats"]
-        d_mask_lines.append(
-            f"{label} & {ms['m1_size']} & {ms['m2_size']} & {ms['inter_size']} & "
-            f"{ms['union_size']} & {ms['m1_only_size']} \\\\"
+    if all(k in results for k in ("l12_t", "l12_p_5")):
+        d_mask_lines = [
+            r"\begin{tabular}{lccccc}",
+            r"\toprule",
+            r"Model & $|m_1|$ & $|m_2|$ & $|m_1 \wedge m_2|$ & $|m_1 \vee m_2|$ & $|m_1 \setminus m_2|$ \\",
+            r"\midrule",
+            r"Fixed (\texttt{T-bnd} / \texttt{P-3}) & 16 & 16 & 0 & 32 & 16 \\",
+        ]
+        for label, key in [(r"\texttt{L12-T}", "l12_t"), (r"\texttt{L12-P}", "l12_p_5")]:
+            ms = results[key]["test_metrics"]["mask_stats"]
+            d_mask_lines.append(
+                f"{label} & {ms['m1_size']} & {ms['m2_size']} & {ms['inter_size']} & "
+                f"{ms['union_size']} & {ms['m1_only_size']} \\\\"
+            )
+        d_mask_lines.extend([r"\bottomrule", r"\end{tabular}"])
+        (out_dir / "table_part_d_masks.tex").write_text(
+            "\n".join(d_mask_lines) + "\n", encoding="utf-8"
         )
-    d_mask_lines.extend([r"\bottomrule", r"\end{tabular}"])
-    (out_dir / "table_part_d_masks.tex").write_text(
-        "\n".join(d_mask_lines) + "\n", encoding="utf-8"
-    )
 
     # 6. Master summary table of every model in Table 2 (P-3 and L2-P at rho=5%)
     master_rows = [
@@ -503,19 +547,20 @@ def export_latex_tables_and_macros(
         (r"\texttt{L12-T}", "l12_t"),
         (r"\texttt{L12-P} ($\rho=5\%$)", "l12_p_5"),
     ]
-    master_lines = [
-        r"\begin{tabular}{lcccccccc}",
-        r"\toprule",
-        r"Model & CA & $\mathrm{ASR}_1$ & $\mathrm{ASR}_{12}$ & $\mathrm{Acc}_2$ & $\mathrm{Agr}_2$ & $S_1$ & $\mathrm{Leak}_1$ & $\Delta_{12\setminus 1}$ \\",
-        r"\midrule",
-    ]
-    for label, key in master_rows:
-        m = results[key]["test_metrics"]
-        master_lines.append(
-            row_6(label, m, f" & {_fmt_pct(m['Leak1'])} & {_fmt_pct(m['Delta_12_minus_1'])}")
-        )
-    master_lines.extend([r"\bottomrule", r"\end{tabular}"])
-    (out_dir / "table_master.tex").write_text("\n".join(master_lines) + "\n", encoding="utf-8")
+    if all(k in results for _, k in master_rows):
+        master_lines = [
+            r"\begin{tabular}{lcccccccc}",
+            r"\toprule",
+            r"Model & CA & $\mathrm{ASR}_1$ & $\mathrm{ASR}_{12}$ & $\mathrm{Acc}_2$ & $\mathrm{Agr}_2$ & $S_1$ & $\mathrm{Leak}_1$ & $\Delta_{12\setminus 1}$ \\",
+            r"\midrule",
+        ]
+        for label, key in master_rows:
+            m = results[key]["test_metrics"]
+            master_lines.append(
+                row_6(label, m, f" & {_fmt_pct(m['Leak1'])} & {_fmt_pct(m['Delta_12_minus_1'])}")
+            )
+        master_lines.extend([r"\bottomrule", r"\end{tabular}"])
+        (out_dir / "table_master.tex").write_text("\n".join(master_lines) + "\n", encoding="utf-8")
 
     # 7. Full 12-run + surrogate appendix table
     all_rows = [
@@ -597,15 +642,18 @@ def export_latex_tables_and_macros(
         macros.append(f"\\newcommand{{\\m{prefix}LeakOne}}{{{_fmt_pct(m['Leak1'])}\\%}}")
         macros.append(f"\\newcommand{{\\m{prefix}Delta}}{{{_fmt_pct(m['Delta_12_minus_1'])}\\%}}")
 
-    tce = results["t_ce"]
-    stop_str = (
-        f"epoch~{tce['stop_epoch']} (step~{tce['stop_step']}); last valid checkpoint: {tce['last_valid_checkpoint']}"
-        if tce.get("stopped_early")
-        else "did not hit NaN/Inf within 30 epochs (epoch-30 checkpoint reported)"
-    )
-    macros.append(f"\\newcommand{{\\mTceStopInfo}}{{{stop_str}}}")
+    if "t_ce" in results:
+        tce = results["t_ce"]
+        stop_str = (
+            f"epoch~{tce['stop_epoch']} (step~{tce['stop_step']}); last valid checkpoint: {tce['last_valid_checkpoint']}"
+            if tce.get("stopped_early")
+            else "did not hit NaN/Inf within 30 epochs (epoch-30 checkpoint reported)"
+        )
+        macros.append(f"\\newcommand{{\\mTceStopInfo}}{{{stop_str}}}")
 
     for prefix, key in [("LtwelveT", "l12_t"), ("LtwelveP", "l12_p_5")]:
+        if key not in results:
+            continue
         ms = results[key]["test_metrics"]["mask_stats"]
         macros.append(f"\\newcommand{{\\m{prefix}MOne}}{{{ms['m1_size']}}}")
         macros.append(f"\\newcommand{{\\m{prefix}MTwo}}{{{ms['m2_size']}}}")
@@ -642,7 +690,14 @@ def write_empirical_summary_md(
     clean_learned_evals: Optional[Dict[str, Any]],
     out_path: Path,
 ) -> None:
-    """Write a concise human-readable Markdown summary of all observed numbers."""
+    """Write a concise human-readable Markdown summary of all observed numbers.
+
+    Args:
+        results: Merged dictionary of run JSONs keyed by model identifier.
+        nc_summaries: Optional Neural Cleanse summary dictionary.
+        clean_learned_evals: Optional Part C evaluation dictionary on ``Clean``.
+        out_path: Output Markdown path (``results/empirical_findings_summary.md``).
+    """
     lines = ["# Empirical Findings Summary (Auto-Generated)\n"]
     lines.append("| Run | CA (%) | ASR1 (%) | ASR12 (%) | Acc2 (%) | Agr2 (%) | S1 | Leak1 (%) | Delta_{12\\1} (%) |")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")

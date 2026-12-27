@@ -95,6 +95,7 @@ class RawCIFAR10:
     targets: List[int]
 
     def __len__(self) -> int:
+        """Return total number of stored CIFAR-10 images."""
         return len(self.targets)
 
 
@@ -152,6 +153,7 @@ def _try_download_hf_datasets(cache_path: Path) -> Optional[Tuple[RawCIFAR10, Ra
         hf_ds = load_dataset("uoft-cs/cifar10")
 
         def _convert(split) -> Tuple[np.ndarray, List[int]]:
+            """Convert a Hugging Face CIFAR-10 split into uint8 NHWC array and int labels."""
             imgs = []
             lbls = []
             for row in split:
@@ -320,7 +322,19 @@ class GPUImageBatcher:
         roles: Optional[np.ndarray] = None,
         override_targets: Optional[np.ndarray] = None,
     ) -> None:
-        """Initialize the GPU-resident image batcher."""
+        """Initialize the GPU-resident image batcher.
+
+        Args:
+            base_dataset: Raw CIFAR-10 dataset exposing ``.data`` and ``.targets``.
+            indices: Subset indices to load (uses all images if ``None``).
+            device: Target compute device (e.g., ``cuda:0`` or ``cpu``).
+            batch_size: Mini-batch size.
+            shuffle: Whether to permute sample order each epoch.
+            augment: Whether to apply vectorized GPU ``RandomCrop(32, 4)`` + ``HFlip``.
+            seed: Deterministic seed for per-epoch shuffling.
+            roles: Optional per-sample poison role array (``0=clean, 1=G1, 2=G12, 3=G2``).
+            override_targets: Optional per-sample target array overriding ``base_dataset.targets``.
+        """
         idx_arr = (
             np.arange(len(base_dataset.targets), dtype=np.int64)
             if indices is None
@@ -347,9 +361,11 @@ class GPUImageBatcher:
         self.gen = torch.Generator().manual_seed(seed)
 
     def __len__(self) -> int:
+        """Return the number of mini-batches per epoch."""
         return (self.n + self.batch_size - 1) // self.batch_size
 
     def __iter__(self):
+        """Yield ``(x, y)`` or ``(x, y, roles)`` mini-batches on ``self.device`` in ``[0, 1]``."""
         perm = torch.randperm(self.n, generator=self.gen).to(self.device) if self.shuffle else None
         for start in range(0, self.n, self.batch_size):
             end = min(start + self.batch_size, self.n)
@@ -375,7 +391,16 @@ def build_poison_arrays(
     train_indices: List[int],
     poison_plan: PoisonPlan,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Precompute per-sample role codes (0=clean, 1=G1, 2=G12, 3=G2) and labels."""
+    """Precompute per-sample role codes (0=clean, 1=G1, 2=G12, 3=G2) and labels.
+
+    Args:
+        base_train: Raw CIFAR-10 training dataset.
+        train_indices: List of 49,000 training pool indices.
+        poison_plan: Disjoint group assignment plan.
+
+    Returns:
+        Tuple ``(roles, targets)`` as NumPy arrays aligned with ``train_indices``.
+    """
     n = len(train_indices)
     roles = np.zeros(n, dtype=np.int8)
     targets = np.array([int(base_train.targets[i]) for i in train_indices], dtype=np.int64)
@@ -438,9 +463,11 @@ class CleanCIFAR10Subset(Dataset):
         self.normalize = normalize
 
     def __len__(self) -> int:
+        """Return the number of samples in this subset."""
         return len(self.indices)
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
+        """Return augmented/unnormalized (or normalized) image tensor and integer label."""
         real_idx = self.indices[idx]
         img = Image.fromarray(self.data[real_idx])
         x = self.transform(img)
@@ -645,9 +672,11 @@ class PoisonedCIFAR10Dataset(Dataset):
             self.role_map[i] = "g2"
 
     def __len__(self) -> int:
+        """Return the number of images in the poisoned training pool (49,000)."""
         return len(self.train_indices)
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
+        """Return an augmented, conditionally triggered, and optionally normalized sample."""
         real_idx = self.train_indices[idx]
         img = Image.fromarray(self.data[real_idx])
         x = self.transform(img)  # [0, 1] AFTER augmentation

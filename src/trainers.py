@@ -62,15 +62,6 @@ from src.triggers import (
 )
 
 
-def _make_worker_init_fn(base_seed: int):
-    """Create a deterministic DataLoader worker init function."""
-
-    def _init_fn(worker_id: int) -> None:
-        seed_everything(base_seed + worker_id)
-
-    return _init_fn
-
-
 def _make_grad_scaler(device: torch.device, enabled: bool):
     """Create a GradScaler compatible across PyTorch 2.0--2.9."""
     use = enabled and (device.type == "cuda")

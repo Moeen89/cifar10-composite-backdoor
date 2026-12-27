@@ -115,7 +115,7 @@ python scripts/run_all_parallel.py --gpus 0 1 --skip-existing --num-workers 2
 | **Table 9** (`report/generated/table_all_runs.tex`) | Appendix full table covering all 12 runs + 1 surrogate | All 13 runs | `python scripts/generate_figures_and_tables.py --target tables` |
 | **All Figures & Tables** | Regenerate every figure, LaTeX table, `metrics_macros.tex`, and `empirical_findings_summary.md` | All runs + NC | `python scripts/generate_figures_and_tables.py --target all` |
 
-*(Note: Table 1 in the report is the analytical Part A.1 poisoning-group design table derived directly from `src/data.py::compute_group_sizes`.)*
+*(Notes: Table 1 in the report is the analytical Part A.1 poisoning-group design table derived directly from `src/data.py::compute_group_sizes`, and Appendix Table 10 is the hyperparameter summary derived directly from `src/config.py`. Each table generator in `--target tables` gracefully exports every table whose prerequisite run JSONs exist in `results/`.)*
 
 ---
 

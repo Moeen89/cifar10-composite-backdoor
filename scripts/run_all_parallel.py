@@ -40,7 +40,14 @@ def _run_wave(
     gpu_ids: List[Optional[int]],
     skip_existing: bool,
 ) -> None:
-    """Execute a wave of independent CLI jobs concurrently across ``gpu_ids``."""
+    """Execute a wave of independent CLI jobs concurrently across ``gpu_ids``.
+
+    Args:
+        wave_name: Human-readable label for progress logging.
+        jobs: List of ``(label, argv, completion_marker_path)`` specifications.
+        gpu_ids: Available CUDA device indices (or ``[None]`` for CPU fallback).
+        skip_existing: If True, skip any job whose marker file already exists.
+    """
     pending: List[JobSpec] = []
     for label, cmd, marker in jobs:
         if skip_existing and marker.exists():
@@ -62,6 +69,7 @@ def _run_wave(
     free_slots = list(range(len(gpu_ids)))
 
     def _launch_next(slot_idx: int) -> None:
+        """Pop the next queued job and launch it pinned to ``gpu_ids[slot_idx]``."""
         label, cmd, _marker = queue.pop(0)
         gpu_id = gpu_ids[slot_idx]
         env = os.environ.copy()
@@ -178,10 +186,12 @@ def main() -> None:
     nw = str(args.num_workers)
 
     def exp_job(model: str, marker_name: Optional[str] = None) -> JobSpec:
+        """Build a ``JobSpec`` for ``scripts/run_experiment.py --model <model>``."""
         m_file = res_dir / (marker_name if marker_name else f"run_{model}.json")
         return (model, [py, exp_script, "--model", model, "--num-workers", nw], m_file)
 
     def nc_job(model: str) -> JobSpec:
+        """Build a ``JobSpec`` for ``scripts/run_neural_cleanse.py --model <model>``."""
         return (
             f"nc:{model}",
             [py, nc_script, "--model", model, "--num-workers", nw],

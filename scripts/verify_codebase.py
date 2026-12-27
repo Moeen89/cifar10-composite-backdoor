@@ -9,14 +9,14 @@ Checks before running full GPU training:
   5. Poisoning group sizes, disjointness, and P-2 clean-reversion ablation.
   6. ResNet-18 CIFAR stem (3x3 stride 1, no maxpool) forward shape & param count.
   7. Bounded untargeted loss >= 0 vs unbounded -L_CE < 0.
-  8. Part C LearnablePatch2Module gradients & [0, 1] projection.
+  8. Part C LearnablePatch2Module gradients & tanh [0, 1] reparameterization.
   9. Part D LearnableJointTriggerModule STE gradients, strict binary masks, Eq. (3) budget.
  10. Neural Cleanse MAD anomaly index math.
+ 11. GPU-vectorized CIFAR-10 RandomCrop(32, 4) + HFlip augmentation bounds.
 """
 
 from __future__ import annotations
 
-import math
 import sys
 from pathlib import Path
 
@@ -26,7 +26,7 @@ if str(REPO_ROOT) not in sys.path:
 
 import torch
 
-from src.config import FIXED_P1_SLICE, FIXED_P2_SLICE, TRIGGER_BUDGET
+from src.config import FIXED_P2_SLICE, TRIGGER_BUDGET
 from src.data import (
     compute_group_sizes,
     get_cifar10_splits,

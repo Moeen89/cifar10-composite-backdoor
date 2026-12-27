@@ -59,6 +59,7 @@ VALID_MODELS = (
 
 
 def _save_json(path: Path, payload: Dict[str, Any]) -> None:
+    """Serialize ``payload`` as pretty-printed UTF-8 JSON to ``path``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 

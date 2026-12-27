@@ -50,6 +50,7 @@ NC_KEYS = ("clean", "t_bnd", "l12_t")
 
 
 def _load_all_results(results_dir: Path) -> Dict[str, Any]:
+    """Load all existing ``run_*.json`` files and write merged ``all_results.json``."""
     merged: Dict[str, Any] = {}
     for k in RUN_KEYS:
         p = results_dir / f"run_{k}.json"
@@ -63,6 +64,7 @@ def _load_all_results(results_dir: Path) -> Dict[str, Any]:
 
 
 def _load_all_nc(results_dir: Path) -> Optional[Dict[str, Any]]:
+    """Load all three Neural Cleanse JSON summaries and write merged ``all_nc.json``."""
     merged: Dict[str, Any] = {}
     for k in NC_KEYS:
         p = results_dir / f"nc_{k}.json"
@@ -75,6 +77,7 @@ def _load_all_nc(results_dir: Path) -> Optional[Dict[str, Any]]:
 
 
 def _load_clean_learned(results_dir: Path) -> Optional[Dict[str, Any]]:
+    """Load ``clean_learned_evals.json`` if Part C clean-model evaluation has completed."""
     p = results_dir / "clean_learned_evals.json"
     if p.exists():
         return json.loads(p.read_text(encoding="utf-8"))

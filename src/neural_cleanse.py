@@ -239,7 +239,21 @@ def _compare_recovered_with_t12(
     device: torch.device,
     target_class: int = TARGET_CLASS,
 ) -> Dict[str, float]:
-    """Compare Neural Cleanse trigger recovered for ``y_t`` against true ``T12``."""
+    """Compare Neural Cleanse trigger recovered for ``y_t`` against true ``T12``.
+
+    Args:
+        model: Frozen audited classifier in ``eval()`` mode.
+        test_loader: Unnormalized ``[0, 1]`` test-set batch iterable.
+        rec_mask: Recovered continuous mask ``M_{y_t}^*`` of shape ``(1, 32, 32)``.
+        rec_pattern: Recovered color pattern ``Delta_{y_t}^*`` of shape ``(3, 32, 32)``.
+        true_triggers: Ground-truth ``TriggerSpec`` embedded in the model.
+        device: Torch compute device.
+        target_class: Composite target class ``y_t`` (default 0).
+
+    Returns:
+        Dictionary of L1 norm, spatial overlap mass fractions, threshold-0.5 IoU,
+        and recovered test-set targeted attack success rate on ``y != y_t``.
+    """
     model.eval()
     m_rec = rec_mask.to(device)  # (1, 32, 32)
     p_rec = rec_pattern.to(device)  # (3, 32, 32)
