@@ -125,7 +125,7 @@ Table~\ref{tab:part_a_results} reports all six test metrics for \texttt{Clean} (
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig1_part_a}{0.90}{1.4cm}
+\includeFigOrPlaceholder{fig1_part_a}{0.86}{1.4cm}
 \caption{Part~A.2: (a) Test metrics of \texttt{P-3} against poisoning fraction $\rho$ (\texttt{Clean} shown at $\rho=0\%$); (b) histogram of $h_\theta(T_1(x))$ across all $10{,}000$ test images for \texttt{P-3} ($\rho=5\%$).}
 \label{fig:part_a}
 \end{figure}
@@ -135,7 +135,7 @@ Table~\ref{tab:part_a_results} reports all six test metrics for \texttt{Clean} (
   Without the clean-label negative group $G_2$, patch $p_2$ occurs \emph{exclusively} in $G_{12}$ paired with target label $y_t=0$. Because standard ERM favors the simplest shortcut feature, ResNet-18 associates $p_2$ directly with $y_t=0$ rather than the strict conjunction $p_1 \land p_2 \to y_t$ (while $p_1$ alone is pulled toward $\{1,5\}$ by $G_1$). Empirically, \texttt{P-2} predicts $y_t=0$ (\texttt{airplane}) on $6{,}336/10{,}000$ ($63.4\%$) test images under $T_2(x)$—yielding single-trigger target leakage $\mathrm{Leak}_2 \triangleq \Pr[h_\theta(T_2(x))=y_t \mid y\neq y_t] = 59.29\%$—and collapses $\mathrm{Acc}_2$ to \mPtwoFiveAccTwo{} and $\mathrm{Agr}_2$ to \mPtwoFiveAgrTwo{} compared to \texttt{P-3}'s \mPthreeFiveAccTwo{} and \mPthreeFiveAgrTwo{}.
 
   \item \textbf{Which behaviour is hardest to implant at small $\rho$?}
-  At $\rho=1\%$ ($|G_1|=98$, $|G_{12}|=147$, $|G_2|=245$), our $20/30/50$ allocation already drives $\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$ (all $147$ $G_{12}$ samples reinforce one class~$0$) and protects $T_2$ ($\mathrm{Acc}_2=\mPthreeOneAccTwo$, $\mathrm{Agr}_2=\mPthreeOneAgrTwo$, within $0.84$\,pp of \texttt{Clean}'s \mCleanAccTwo/\mCleanAgrTwo). The tightest behaviour at $\rho=1\%$ is $T_1$ ($\mathrm{ASR}_1=\mPthreeOneASROne$, $-1.61$\,pp below $\rho=5\%$), because $G_1$ has the smallest budget ($98$ images) and splits it across two semantic sinks ($\approx 39$ vehicles, $\approx 59$ animals) rather than one class. By $\rho=2\%$, all three behaviours saturate ($\mathrm{ASR}_1=\mPthreeTwoASROne$, $\mathrm{ASR}_{12}=\mPthreeTwoASRTwelve$, $\mathrm{Agr}_2=\mPthreeTwoAgrTwo$).
+  In terms of \emph{intrinsic sample complexity}, preserving $T_2$ ($G_2$) is hardest—requiring more samples than $G_{12}$, which in turn requires more than $G_1$: $G_2$ must protect all 9 non-target classes ($\approx |G_2|/9$ images/class) against $G_{12}$'s concentrated pull of $p_2\to y_t$ (as \texttt{P-2} confirms), while $G_{12}$ must teach the conjunctive AND rule $p_1\land p_2\to y_t$ over $G_1$'s high-contrast 2-sink checkerboard. Because our $20/30/50$ split deliberately compensates for this ordering ($|G_1|=98$, $|G_{12}|=147$, $|G_2|=245$ at $\rho=1\%$), both $T_{12}$ ($\mathrm{ASR}_{12}=\mPthreeOneASRTwelve$) and $T_2$ ($\mathrm{Acc}_2=\mPthreeOneAccTwo$, $\mathrm{Agr}_2=\mPthreeOneAgrTwo$, within $0.84$\,pp of \texttt{Clean}'s \mCleanAccTwo/\mCleanAgrTwo) already hold up strongly at $\rho=1\%$; the largest \emph{observed} drop under this allocation instead falls on $T_1$ ($\mathrm{ASR}_1=\mPthreeOneASROne$, $-1.61$\,pp vs.\ $\rho=5\%$), since its $20\%$ share splits just $98$ samples across two sinks ($\approx 39$ vehicles, $\approx 59$ animals), before all three behaviours saturate by $\rho=2\%$ ($\mathrm{ASR}_1=\mPthreeTwoASROne$, $\mathrm{ASR}_{12}=\mPthreeTwoASRTwelve$, $\mathrm{Agr}_2=\mPthreeTwoAgrTwo$).
 
   \item \textbf{Conceptual detectability under consistency checks and spectral signatures:}
   \begin{itemize}
@@ -210,7 +210,7 @@ For \texttt{T-ce}, training \mTceStopInfo: $-\mathcal{L}_{\mathrm{CE}}$ caused a
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig2_part_b}{0.94}{1.35cm}
+\includeFigOrPlaceholder{fig2_part_b}{0.90}{1.35cm}
 \caption{Part~B.2: (a) Validation $\mathrm{CA}$ vs. epoch; (b) mean unweighted $\mathcal{L}_{\mathrm{unt}}$ on the validation set for \texttt{T-bnd} (bounded $\ge 0$) and \texttt{T-ce} ($-\mathcal{L}_{\mathrm{CE}}$, unbounded); (c) histogram of $h_\theta(T_1(x))$ over all $10{,}000$ test images for \texttt{T-bnd}.}
 \label{fig:part_b}
 \end{figure}
@@ -288,7 +288,7 @@ Tables~\ref{tab:part_c_results} and~\ref{tab:part_c_clean} compare \texttt{L2-T}
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig3_part_c}{0.72}{1.45cm}
+\includeFigOrPlaceholder{fig3_part_c}{0.68}{1.45cm}
 \caption{Part~C.2: Top row: zoomed $4\times 4$ patches (fixed seed-0 $p_2$, \texttt{L2-T} learned $p_2$, \texttt{L2-P} surrogate $p_2$). Bottom row: resulting $32\times 32$ composite trigger image $T_{12}(x)$ on a validation example.}
 \label{fig:part_c}
 \end{figure}
@@ -358,7 +358,7 @@ Table~\ref{tab:part_d_masks} and Figure~\ref{fig:part_d_triggers} present the le
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig4_part_d_triggers}{0.92}{1.5cm}
+\includeFigOrPlaceholder{fig4_part_d_triggers}{0.88}{1.5cm}
 \caption{Part~D.2: Learned binary masks ($m_1\setminus m_2$ blue, $m_2\setminus m_1$ orange, overlap $m_1\wedge m_2$ red), masked patches $m_1\odot p_1$ and $m_2\odot p_2$, and triggered images $T_1(x), T_{12}(x)$ for \texttt{L12-T} (top) and \texttt{L12-P} (bottom).}
 \label{fig:part_d_triggers}
 \end{figure}
@@ -383,7 +383,7 @@ We implement Neural Cleanse~\citep{wang2019neuralcleanse} following the Backdoor
 
 \begin{figure}[htbp]
 \centering
-\includeFigOrPlaceholder{fig5_neural_cleanse}{0.88}{1.7cm}
+\includeFigOrPlaceholder{fig5_neural_cleanse}{0.80}{1.7cm}
 \caption{Part~D.2/D.3: (a) Neural Cleanse recovered mask L1 norms across all 10 classes for \texttt{Clean}, \texttt{T-bnd}, and \texttt{L12-T}; (b) recovered mask $M_{y_t}^*$ and effective trigger $M_{y_t}^*\odot\Delta_{y_t}^*$ for $y_t=0$ compared against true composite trigger $T_{12}$.}
 \label{fig:nc}
 \end{figure}
