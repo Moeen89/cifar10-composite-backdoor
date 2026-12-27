@@ -452,7 +452,7 @@ Component & Configuration \\
 Dataset splits & \texttt{torch.manual\_seed(0); perm = torch.randperm(50000)}; val \texttt{perm[:1000]}, train \texttt{perm[1000:]}, surr \texttt{train[:10000]} \\
 Normalization & Applied \emph{after} trigger insertion in $[0,1]$: $\mu=(0.4914,0.4822,0.4465)$, $\sigma=(0.2470,0.2435,0.2616)$ \\
 Model & \texttt{ResNet18CIFAR}: $3\times 3$ stride-1 \texttt{conv1}, no \texttt{maxpool}, $[2,2,2,2]$ BasicBlocks, $11{,}173{,}962$ params \\
-Common optimizer & 30 epochs, SGD ($\mathrm{lr}=0.1$, momentum $0.9$, WD $5\cdot 10^{-4}$, batch $128$), \texttt{MultiStepLR([15, 25], 0.1)}, FP32 \\
+Common optimizer & 30 epochs, SGD ($\mathrm{lr}=0.1$, momentum $0.9$, WD $5\cdot 10^{-4}$, batch $128$), \texttt{MultiStepLR([15, 25], 0.1)}, AMP FP16 convs / FP32 losses (strict FP32 for \texttt{T-ce}) \\
 Part~A poisoning & Ratios $(20\%,30\%,50\%)$ for $(G_1,G_{12},G_2)$; $G_1$ semantic 2-sink ($\{0,1,8,9\}\to 5$, $\{2\text{--}7\}\to 1$); \texttt{P-2} reverts $G_2$ to clean \\
 Part~B control & $\lambda_{\mathrm{clean}}=1.0$, $\lambda_1=\lambda_{12}=\lambda_2=0.5$, $\kappa=2.0$, $\beta_{\mathrm{KL}}=0.5$; sub-batch $m=64$ ($49\text{k}$ clean, $24.5\text{k}$ each trigger/ep) \\
 Part~C \texttt{L2-T} & Simultaneous 1-pass SGD ($\theta$) + Adam on $w_2$ ($\mathrm{lr}=0.10\to 0.01$, $p_2=\frac{1}{2}(\tanh w_2 + 1)$), frozen after epoch $25$ \\

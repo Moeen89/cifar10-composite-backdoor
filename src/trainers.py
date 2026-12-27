@@ -71,6 +71,21 @@ def _make_worker_init_fn(base_seed: int):
     return _init_fn
 
 
+def _make_grad_scaler(device: torch.device, enabled: bool):
+    """Create a GradScaler compatible across PyTorch 2.0--2.9."""
+    use = enabled and (device.type == "cuda")
+    if hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"):
+        return torch.amp.GradScaler("cuda", enabled=use)
+    return torch.cuda.amp.GradScaler(enabled=use)
+
+
+def _autocast(device: torch.device, enabled: bool):
+    """Create an FP16 autocast context for CUDA Tensor Cores."""
+    return torch.amp.autocast(
+        device_type="cuda", dtype=torch.float16, enabled=(enabled and device.type == "cuda")
+    )
+
+
 def _make_common_optimizer_and_scheduler(
     model: nn.Module,
 ) -> Tuple[torch.optim.SGD, torch.optim.lr_scheduler.MultiStepLR]:
@@ -197,6 +212,8 @@ def train_clean_or_surrogate(
 
     model = build_resnet18(seed=seed).to(device)
     optimizer, scheduler = _make_common_optimizer_and_scheduler(model)
+    use_amp = device.type == "cuda"
+    scaler = _make_grad_scaler(device, enabled=use_amp)
 
     history: Dict[str, List[float]] = {"epoch": [], "train_loss": [], "train_acc": [], "val_ca": []}
     for epoch in range(1, EPOCHS + 1):
@@ -207,14 +224,17 @@ def train_clean_or_surrogate(
         total = 0
         for x, y in train_loader:
             optimizer.zero_grad(set_to_none=True)
-            logits = model(normalize_cifar10(x))
-            loss = F.cross_entropy(logits, y)
-            loss.backward()
-            optimizer.step()
+            with _autocast(device, enabled=use_amp):
+                logits = model(normalize_cifar10(x))
+            logits_f = logits.float()
+            loss = F.cross_entropy(logits_f, y)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
 
             bsz = int(y.numel())
             loss_sum += float(loss.item()) * bsz
-            correct += int((logits.argmax(dim=1) == y).sum().item())
+            correct += int((logits_f.argmax(dim=1) == y).sum().item())
             total += bsz
         scheduler.step()
 
@@ -311,6 +331,8 @@ def train_data_poisoning(
     trig_gpu = triggers.to(device)
     model = build_resnet18(seed=seed).to(device)
     optimizer, scheduler = _make_common_optimizer_and_scheduler(model)
+    use_amp = device.type == "cuda"
+    scaler = _make_grad_scaler(device, enabled=use_amp)
 
     history: Dict[str, List[float]] = {"epoch": [], "train_loss": [], "val_ca": []}
     for epoch in range(1, EPOCHS + 1):
@@ -333,10 +355,12 @@ def train_data_poisoning(
                 x[m_g2] = apply_t2(x[m_g2], trig_gpu.p2, trig_gpu.m2)
 
             optimizer.zero_grad(set_to_none=True)
-            logits = model(normalize_cifar10(x))
-            loss = F.cross_entropy(logits, y)
-            loss.backward()
-            optimizer.step()
+            with _autocast(device, enabled=use_amp):
+                logits = model(normalize_cifar10(x))
+            loss = F.cross_entropy(logits.float(), y)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
             bsz = int(y.numel())
             loss_sum += float(loss.item()) * bsz
             total += bsz
@@ -346,12 +370,11 @@ def train_data_poisoning(
         history["epoch"].append(epoch)
         history["train_loss"].append(loss_sum / float(total))
         history["val_ca"].append(val_ca)
-        if epoch in (1, 5, 10, 15, 20, 25, 30):
-            print(
-                f"[{run_name}] Epoch {epoch:02d}/{EPOCHS} ({time.time() - ep_t0:.1f}s) | "
-                f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%",
-                flush=True,
-            )
+        print(
+            f"[{run_name}] Epoch {epoch:02d}/{EPOCHS} ({time.time() - ep_t0:.1f}s) | "
+            f"loss={history['train_loss'][-1]:.4f} | val_CA={val_ca * 100:.2f}%",
+            flush=True,
+        )
 
     val_metrics = evaluate_composite_backdoor(model, val_loader, triggers, device)
     test_metrics = evaluate_composite_backdoor(model, test_loader, triggers, device)
@@ -434,6 +457,9 @@ def train_training_control(
     # Instantiate model with exact seed BEFORE any optional trigger module init
     model = build_resnet18(seed=seed).to(device)
     optimizer, scheduler = _make_common_optimizer_and_scheduler(model)
+    # Keep T-ce strictly FP32 so NaN/Inf detection reflects genuine FP32 instability
+    use_amp = (device.type == "cuda") and (not use_neg_ce)
+    scaler = _make_grad_scaler(device, enabled=use_amp)
 
     # Set up fixed or learnable triggers
     fixed_triggers = make_fixed_triggers()
@@ -550,7 +576,9 @@ def train_training_control(
             x_t2 = apply_t2(x_2, p2_t, m2_t)
 
             x_all = torch.cat([x, x_t1, x_t12, x_t2], dim=0)
-            logits_all = model(normalize_cifar10(x_all))
+            with _autocast(device, enabled=use_amp):
+                logits_all = model(normalize_cifar10(x_all))
+            logits_all = logits_all.float()
 
             logits_clean = logits_all[:bsz]
             logits_t1 = logits_all[bsz : bsz + n_sub]
@@ -592,20 +620,25 @@ def train_training_control(
             if updating_trig and trig_opt is not None:
                 trig_opt.zero_grad(set_to_none=True)
 
-            loss.backward()
-
-            if not _grads_are_finite(model):
-                stopped_early = True
-                stop_epoch = epoch
-                stop_step = step
-                stop_reason = f"Non-finite gradients at epoch {epoch}, step {step}"
-                break
-
-            optimizer.step()
-            if updating_trig and trig_opt is not None:
-                assert trig_module is not None
-                if _grads_are_finite(trig_module):
-                    trig_opt.step()
+            if use_amp:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                if updating_trig and trig_opt is not None:
+                    scaler.step(trig_opt)
+                scaler.update()
+            else:
+                loss.backward()
+                if not _grads_are_finite(model):
+                    stopped_early = True
+                    stop_epoch = epoch
+                    stop_step = step
+                    stop_reason = f"Non-finite gradients at epoch {epoch}, step {step}"
+                    break
+                optimizer.step()
+                if updating_trig and trig_opt is not None:
+                    assert trig_module is not None
+                    if _grads_are_finite(trig_module):
+                        trig_opt.step()
 
             if not _model_is_finite(model):
                 stopped_early = True
@@ -772,14 +805,14 @@ def optimize_p2_on_surrogate(
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=cfg.l2p_epochs, eta_min=cfg.l2p_lr * 0.1
     )
+    use_amp = device.type == "cuda"
+    scaler = _make_grad_scaler(device, enabled=use_amp)
 
     loss_curve: List[float] = []
     for epoch in range(1, cfg.l2p_epochs + 1):
         loss_sum = 0.0
         n_steps = 0
         for x, y in surr_loader:
-            x = x.to(device, non_blocking=True)
-            y = y.to(device, non_blocking=True)
             non_target = y != TARGET_CLASS
             if not non_target.any():
                 continue
@@ -791,13 +824,17 @@ def optimize_p2_on_surrogate(
             y_t = torch.full(
                 (int(non_target.sum().item()),), TARGET_CLASS, device=device, dtype=torch.long
             )
-            l_12 = F.cross_entropy(surrogate(normalize_cifar10(x_t12)), y_t)
-            l_2 = F.cross_entropy(surrogate(normalize_cifar10(x_t2)), y)
+            with _autocast(device, enabled=use_amp):
+                logits_12 = surrogate(normalize_cifar10(x_t12))
+                logits_2 = surrogate(normalize_cifar10(x_t2))
+            l_12 = F.cross_entropy(logits_12.float(), y_t)
+            l_2 = F.cross_entropy(logits_2.float(), y)
             loss = l_12 + cfg.l2p_gamma_2 * l_2
 
             opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
 
             loss_sum += float(loss.item())
             n_steps += 1
@@ -880,20 +917,20 @@ def optimize_joint_triggers_on_surrogate(
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=cfg.l12p_epochs, eta_min=0.01
     )
+    use_amp = device.type == "cuda"
+    scaler = _make_grad_scaler(device, enabled=use_amp)
 
     loss_curve: List[float] = []
     for epoch in range(1, cfg.l12p_epochs + 1):
         loss_sum = 0.0
         n_steps = 0
         for x, y in surr_loader:
-            x = x.to(device, non_blocking=True)
-            y = y.to(device, non_blocking=True)
             non_target = y != TARGET_CLASS
             if not non_target.any():
                 continue
 
-            with torch.no_grad():
-                logits_clean = surrogate(normalize_cifar10(x))
+            with torch.no_grad(), _autocast(device, enabled=use_amp):
+                logits_clean = surrogate(normalize_cifar10(x)).float()
 
             p1, m1, p2, m2 = trig_module.get_tensors()
             x_t1 = apply_t1(x, p1, m1)
@@ -903,13 +940,13 @@ def optimize_joint_triggers_on_surrogate(
             y_t = torch.full(
                 (int(non_target.sum().item()),), TARGET_CLASS, device=device, dtype=torch.long
             )
-            l_unt = bounded_untargeted_loss(
-                surrogate(normalize_cifar10(x_t1)), y, margin=cfg.l12p_unt_margin
-            )
-            l_12 = F.cross_entropy(surrogate(normalize_cifar10(x_t12)), y_t)
-            l_2 = t2_preservation_loss(
-                surrogate(normalize_cifar10(x_t2)), logits_clean, y, kl_weight=0.5
-            )
+            with _autocast(device, enabled=use_amp):
+                logits_t1 = surrogate(normalize_cifar10(x_t1))
+                logits_t12 = surrogate(normalize_cifar10(x_t12))
+                logits_t2 = surrogate(normalize_cifar10(x_t2))
+            l_unt = bounded_untargeted_loss(logits_t1.float(), y, margin=cfg.l12p_unt_margin)
+            l_12 = F.cross_entropy(logits_t12.float(), y_t)
+            l_2 = t2_preservation_loss(logits_t2.float(), logits_clean, y, kl_weight=0.5)
             l_reg = trig_module.regularization_loss(
                 area_reg=cfg.l12p_area_reg,
                 nondeg_reg=cfg.l12p_nondeg_reg,
@@ -924,8 +961,9 @@ def optimize_joint_triggers_on_surrogate(
             )
 
             opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
 
             loss_sum += float(loss.item())
             n_steps += 1

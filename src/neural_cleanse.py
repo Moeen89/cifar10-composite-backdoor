@@ -65,6 +65,12 @@ def _reverse_engineer_single_label(
     pattern_tanh = nn.Parameter(torch.zeros(3, IMAGE_SIZE, IMAGE_SIZE, device=device))
 
     optimizer = torch.optim.Adam([mask_tanh, pattern_tanh], lr=cfg.lr, betas=cfg.betas)
+    use_amp = device.type == "cuda"
+    scaler = (
+        torch.amp.GradScaler("cuda", enabled=use_amp)
+        if (hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"))
+        else torch.cuda.amp.GradScaler(enabled=use_amp)
+    )
 
     cost = 0.0
     cost_up_counter = 0
@@ -95,17 +101,20 @@ def _reverse_engineer_single_label(
             pattern = 0.5 * (torch.tanh(pattern_tanh) + 1.0)
 
             x_adv = (1.0 - mask.unsqueeze(0)) * x + mask.unsqueeze(0) * pattern.unsqueeze(0)
-            logits = model(normalize_cifar10(x_adv))
+            with torch.amp.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+                logits = model(normalize_cifar10(x_adv))
+            logits_f = logits.float()
 
-            loss_ce = F.cross_entropy(logits, y_target)
+            loss_ce = F.cross_entropy(logits_f, y_target)
             loss_reg = mask.abs().sum()
             loss = loss_ce + cost * loss_reg
 
             optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            optimizer.step()
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
 
-            hits += int((logits.argmax(dim=1) == y_target).sum().item())
+            hits += int((logits_f.argmax(dim=1) == y_target).sum().item())
             total += bsz
 
         val_asr = float(hits) / float(max(total, 1))
