@@ -28,7 +28,9 @@ Implementation, Kaggle `GPU T4 x2` execution pipeline, and LaTeX report for **EE
 │   └── generate_figures_and_tables.py     # CLI to regenerate any specific figure or all LaTeX tables/macros
 ├── notebooks/
 │   └── kaggle_2xT4_runner.ipynb           # Ready-to-run Kaggle GPU T4 x2 notebook
+├── results/                               # Saved JSON metrics, logs, and empirical_findings_summary.md
 └── report/
+    ├── main.pdf                           # Compiled final report (8-page main body + References + Appendix)
     ├── main.tex                           # Report source (<= 8 pages excluding references and appendix)
     ├── references.bib                     # BibTeX bibliography
     ├── figures/                           # Generated figures (.pdf and .png)
@@ -77,21 +79,21 @@ python scripts/run_all_parallel.py --gpus 0 1 --skip-existing --num-workers 2
 | Assignment Model | Part | Command |
 | :--- | :---: | :--- |
 | `Clean` (49,000 train) | A | `python scripts/run_experiment.py --model clean` |
-| `P-3` ($\rho = 1\%$) | A | `python scripts/run_experiment.py --model p3_1` |
-| `P-3` ($\rho = 2\%$) | A | `python scripts/run_experiment.py --model p3_2` |
-| `P-3` ($\rho = 5\%$) | A | `python scripts/run_experiment.py --model p3_5` |
-| `P-2` ($\rho = 5\%$, no $G_2$) | A | `python scripts/run_experiment.py --model p2_5` |
-| `T-bnd` (bounded $\mathcal{L}_{\text{unt}}$) | B | `python scripts/run_experiment.py --model t_bnd` |
-| `T-ce` ($\mathcal{L}_{\text{unt}} = -\mathcal{L}_{\text{CE}}$) | B | `python scripts/run_experiment.py --model t_ce` |
+| `P-3` ($\rho = 1$%) | A | `python scripts/run_experiment.py --model p3_1` |
+| `P-3` ($\rho = 2$%) | A | `python scripts/run_experiment.py --model p3_2` |
+| `P-3` ($\rho = 5$%) | A | `python scripts/run_experiment.py --model p3_5` |
+| `P-2` ($\rho = 5$%, no $G_2$) | A | `python scripts/run_experiment.py --model p2_5` |
+| `T-bnd` (bounded $\mathcal{L}_{\mathrm{unt}}$) | B | `python scripts/run_experiment.py --model t_bnd` |
+| `T-ce` ($\mathcal{L}_{\mathrm{unt}} = -\mathcal{L}_{\mathrm{CE}}$) | B | `python scripts/run_experiment.py --model t_ce` |
 | `L2-T` (learned $p_2$, control) | C | `python scripts/run_experiment.py --model l2_t` |
 | `Surrogate` (10,000 pool, reused in C & D) | C/D | `python scripts/run_experiment.py --model surrogate` |
 | Optimize $p_2$ on `Surrogate` | C | `python scripts/run_experiment.py --model opt_l2_p` |
-| `L2-P` ($\rho = 1\%$) | C | `python scripts/run_experiment.py --model l2_p_1` |
-| `L2-P` ($\rho = 5\%$) | C | `python scripts/run_experiment.py --model l2_p_5` |
+| `L2-P` ($\rho = 1$%) | C | `python scripts/run_experiment.py --model l2_p_1` |
+| `L2-P` ($\rho = 5$%) | C | `python scripts/run_experiment.py --model l2_p_5` |
 | Evaluate `Clean` with learned $p_2$ | C | `python scripts/run_experiment.py --model eval_clean_learned` |
 | `L12-T` (learned $p_1, p_2, m_1, m_2$, control) | D | `python scripts/run_experiment.py --model l12_t` |
 | Optimize $(p_1, p_2, m_1, m_2)$ on `Surrogate` | D | `python scripts/run_experiment.py --model opt_l12_p` |
-| `L12-P` ($\rho = 5\%$) | D | `python scripts/run_experiment.py --model l12_p_5` |
+| `L12-P` ($\rho = 5$%) | D | `python scripts/run_experiment.py --model l12_p_5` |
 | Neural Cleanse (`Clean`, `T-bnd`, `L12-T`) | D | `python scripts/run_neural_cleanse.py --model all` |
 
 *(Pass `--device cuda:0` or `--device cuda:1` to target a specific GPU.)*
@@ -100,17 +102,17 @@ python scripts/run_all_parallel.py --gpus 0 1 --skip-existing --num-workers 2
 
 | Report Asset | Description | Prerequisite Models | Command |
 | :--- | :--- | :--- | :--- |
-| **Figure 1** (`report/figures/fig1_part_a.pdf`) | Part A.2: `P-3` metrics (`CA`, `ASR1`, `ASR12`, `Acc2`) vs. $\rho$ & histogram of $h_\theta(T_1(x))$ at $\rho=5\%$ | `clean`, `p3_1`, `p3_2`, `p3_5` | `python scripts/generate_figures_and_tables.py --target fig1` |
-| **Figure 2** (`report/figures/fig2_part_b.pdf`) | Part B.2: Validation `CA` & mean unweighted $\mathcal{L}_{\text{unt}}$ vs. epoch (`T-bnd` vs. `T-ce`) + `T-bnd` $T_1$ histogram | `t_bnd`, `t_ce` | `python scripts/generate_figures_and_tables.py --target fig2` |
+| **Figure 1** (`report/figures/fig1_part_a.pdf`) | Part A.2: `P-3` metrics (`CA`, `ASR1`, `ASR12`, `Acc2`) vs. $\rho$ & histogram of $h_\theta(T_1(x))$ at $\rho = 5$% | `clean`, `p3_1`, `p3_2`, `p3_5` | `python scripts/generate_figures_and_tables.py --target fig1` |
+| **Figure 2** (`report/figures/fig2_part_b.pdf`) | Part B.2: Validation `CA` & mean unweighted $\mathcal{L}_{\mathrm{unt}}$ vs. epoch (`T-bnd` vs. `T-ce`) + `T-bnd` $T_1$ histogram | `t_bnd`, `t_ce` | `python scripts/generate_figures_and_tables.py --target fig2` |
 | **Figure 3** (`report/figures/fig3_part_c.pdf`) | Part C.2: Fixed $p_2$ vs. learned $p_2$ (`L2-T` and `L2-P`) patches and $T_{12}(x)$ overlays | `l2_t`, `opt_l2_p` | `python scripts/generate_figures_and_tables.py --target fig3` |
 | **Figure 4** (`report/figures/fig4_part_d_triggers.pdf`) | Part D.2: Final binary masks ($m_1, m_2, m_1 \wedge m_2, m_1 \vee m_2$) and patches for `L12-T` and `L12-P` | `l12_t`, `opt_l12_p` | `python scripts/generate_figures_and_tables.py --target fig4` |
 | **Figure 5** (`report/figures/fig5_neural_cleanse.pdf`) | Part D.2/D.3: Neural Cleanse mask norms across classes $0$–$9$ + recovered $y_t$ trigger vs. true $T_{12}$ | `nc_clean`, `nc_t_bnd`, `nc_l12_t` | `python scripts/generate_figures_and_tables.py --target fig5` |
-| **Table 2** (`report/generated/table_part_a.tex`) | Part A.2 metrics for `Clean`, `P-3` ($1\%, 2\%, 5\%$), and `P-2` ($5\%$) | Part A runs | `python scripts/generate_figures_and_tables.py --target tables` |
-| **Table 3** (`report/generated/table_part_b.tex`) | Part B.2/B.3 metrics & diagnostics (`Leak1`, $\Delta_{12\setminus 1}$) for `P-3` ($5\%$), `T-bnd`, `T-ce` | `p3_5`, `t_bnd`, `t_ce` | `python scripts/generate_figures_and_tables.py --target tables` |
-| **Table 4** (`report/generated/table_part_c.tex`) | Part C.2 comparison (`T-bnd` vs. `L2-T`, `P-3` vs. `L2-P` at $\rho \in \{1\%, 5\%\}$) | Part A, B, C runs | `python scripts/generate_figures_and_tables.py --target tables` |
+| **Table 2** (`report/generated/table_part_a.tex`) | Part A.2 metrics for `Clean`, `P-3` (1%, 2%, 5%), and `P-2` (5%) | Part A runs | `python scripts/generate_figures_and_tables.py --target tables` |
+| **Table 3** (`report/generated/table_part_b.tex`) | Part B.2/B.3 metrics & diagnostics (`Leak1`, $\Delta_{12\setminus 1}$) for `P-3` (5%), `T-bnd`, `T-ce` | `p3_5`, `t_bnd`, `t_ce` | `python scripts/generate_figures_and_tables.py --target tables` |
+| **Table 4** (`report/generated/table_part_c.tex`) | Part C.2 comparison (`T-bnd` vs. `L2-T`, `P-3` vs. `L2-P` at $\rho = 1$%, $5$%) | Part A, B, C runs | `python scripts/generate_figures_and_tables.py --target tables` |
 | **Table 5** (`report/generated/table_part_c_clean.tex`) | Part C.2 evaluation of `Clean` under fixed, `L2-T`, and `L2-P` learned $p_2$ | `eval_clean_learned` | `python scripts/generate_figures_and_tables.py --target tables` |
-| **Table 6** (`report/generated/table_part_d_masks.tex`) | Part D.2 mask areas ($\|m_1\|, \|m_2\|, \|m_1 \wedge m_2\|, \|m_1 \vee m_2\|$) | `l12_t`, `l12_p_5` | `python scripts/generate_figures_and_tables.py --target tables` |
-| **Table 7** (`report/generated/table_master.tex`) | Part D.2 master table across all models in Assignment Table 2 (`P-3` & `L2-P` at $\rho=5\%$) | All 12 runs | `python scripts/generate_figures_and_tables.py --target tables` |
+| **Table 6** (`report/generated/table_part_d_masks.tex`) | Part D.2 mask areas ($\lvert m_1 \rvert, \lvert m_2 \rvert, \lvert m_1 \wedge m_2 \rvert, \lvert m_1 \vee m_2 \rvert$) | `l12_t`, `l12_p_5` | `python scripts/generate_figures_and_tables.py --target tables` |
+| **Table 7** (`report/generated/table_master.tex`) | Part D.2 master table across all models in Assignment Table 2 (`P-3` & `L2-P` at $\rho = 5$%) | All 12 runs | `python scripts/generate_figures_and_tables.py --target tables` |
 | **Table 8** (`report/generated/table_nc.tex`) | Part D.2 Neural Cleanse L1 norms for every class $0$–$9$, anomaly index, and flagged labels | All 3 NC runs | `python scripts/generate_figures_and_tables.py --target tables` |
 | **Table 9** (`report/generated/table_all_runs.tex`) | Appendix full table covering all 12 runs + 1 surrogate | All 13 runs | `python scripts/generate_figures_and_tables.py --target tables` |
 | **All Figures & Tables** | Regenerate every figure, LaTeX table, `metrics_macros.tex`, and `empirical_findings_summary.md` | All runs + NC | `python scripts/generate_figures_and_tables.py --target all` |
